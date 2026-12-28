@@ -38,9 +38,8 @@ public class LastTrainMod implements ModInitializer {
             }
         });
 
-        // Mask cracking & damage reduction when player gets hit
-        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamageTaken, damageTaken, blocked) -> {
-            if (entity instanceof ServerPlayerEntity sp && damageTaken > 1.5f) {
+   ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            if (entity instanceof ServerPlayerEntity sp && amount > 1.5f) {
                 PlayerCombatState st = PlayerCombatState.get(sp);
                 if (st.activeMask != MaskType.NONE) {
                     MaskType before = st.activeMask;
@@ -53,6 +52,7 @@ public class LastTrainMod implements ModInitializer {
                 }
                 ModPackets.sendCameraImpulse(sp, 0.9f, 4.5f, (sp.getRandom().nextBoolean() ? 5.0f : -5.0f), 1, 0.45f);
             }
+            return true;
         });
 
         LOGGER.info("LastTrainBrawler initialized! Use /lasttrain start to board the Last Train.");
