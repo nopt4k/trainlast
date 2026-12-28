@@ -1,0 +1,272 @@
+package com.brawler.lasttrain.entity;
+
+import com.brawler.lasttrain.combat.HitZone;
+import com.brawler.lasttrain.combat.InjuryType;
+import com.brawler.lasttrain.registry.ModItems;
+import net.minecraft.entity.*;
+import net.minecraft.entity.ai.goal.*;
+import net.minecraft.entity.attribute.DefaultAttributeContainer;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.data.DataTracker;
+import net.minecraft.entity.data.TrackedData;
+import net.minecraft.entity.data.TrackedDataHandlerRegistry;
+import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.particle.ParticleTypes;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.LocalDifficulty;
+import net.minecraft.world.ServerWorldAccess;
+import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.core.animation.*;
+import software.bernie.geckolib.core.object.PlayState;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
+public class RaiderEntity extends HostileEntity implements GeoEntity {
+    private static final TrackedData<Integer> RAIDER_CLASS = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> INJURY_MASK = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> HIT_REACTION_TICKS = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> LAST_HIT_ZONE = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Float> HIT_DIR_X = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.FLOAT);
+    private static final TrackedData<Integer> DISMEMBER_MASK = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Boolean> STAGGERED = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+    private static final TrackedData<Boolean> DISARMED = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private int staggerTicks = 0;
+    private int gunCooldown = 35;
+
+    public RaiderEntity(EntityType<? extends HostileEntity> type, World world) {
+        super(type, world);
+    }
+
+    public static DefaultAttributeContainer.Builder createRaiderAttributes() {
+        return HostileEntity.createHostileAttributes()
+                .add(EntityAttributes.GENERIC_MAX_HEALTH, 34.0)
+                .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.30)
+                .add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 5.5)
+                .add(EntityAttributes.GENERIC_FOLLOW_RANGE, 36.0)
+                .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.15);
+    }
+
+    @Override
+    protected void initDataTracker() {
+        super.initDataTracker();
+        this.dataTracker.startTracking(RAIDER_CLASS, 0);
+        this.dataTracker.startTracking(INJURY_MASK, 0);
+        this.dataTracker.startTracking(HIT_REACTION_TICKS, 0);
+        this.dataTracker.startTracking(LAST_HIT_ZONE, 1);
+        this.dataTracker.startTracking(HIT_DIR_X, 0.0f);
+        this.dataTracker.startTracking(DISMEMBER_MASK, 0);
+        this.dataTracker.startTracking(STAGGERED, false);
+        this.dataTracker.startTracking(DISARMED, false);
+    }
+
+    @Override
+    protected void initGoals() {
+        this.goalSelector.add(1, new SwimGoal(this));
+        this.goalSelector.add(2, new MeleeAttackGoal(this, 1.15, true));
+        this.goalSelector.add(5, new WanderAroundFarGoal(this, 0.8));
+        this.goalSelector.add(6, new LookAtEntityGoal(this, PlayerEntity.class, 12.0f));
+        this.goalSelector.add(7, new LookAroundGoal(this));
+        this.targetSelector.add(1, new RevengeGoal(this));
+        this.targetSelector.add(2, new ActiveTargetGoal<>(this, PlayerEntity.class, true));
+    }
+
+    public void configureClass(RaiderClass rc) {
+        this.dataTracker.set(RAIDER_CLASS, rc.ordinal());
+        this.setCustomName(Text.literal(rc.ruName));
+        if (this.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH) != null) {
+            this.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH).setBaseValue(rc.maxHealth);
+            this.setHealth((float) rc.maxHealth);
+        }
+        if (this.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED) != null) {
+            this.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED).setBaseValue(rc.moveSpeed);
+        }
+        if (this.getAttributeInstance(EntityAttributes.GENERIC_ATTACK_DAMAGE) != null) {
+            this.getAttributeInstance(EntityAttributes.GENERIC_ATTACK_DAMAGE).setBaseValue(rc.baseDamage);
+        }
+        this.equipStack(EquipmentSlot.MAINHAND, weaponForClass(rc));
+    }
+
+    private ItemStack weaponForClass(RaiderClass rc) {
+        return switch (rc) {
+            case SCOUT -> new ItemStack(ModItems.JAGGED_MACHETE);
+            case BRUTE -> new ItemStack(ModItems.SPIKED_BAT);
+            case KNUCKLER -> new ItemStack(ModItems.SPIKED_KNUCKLES);
+            case GUNNER_SHOTGUN -> new ItemStack(ModItems.SAWED_OFF_SHOTGUN);
+            case GUNNER_NAGANT -> new ItemStack(ModItems.NAGANT_REVOLVER);
+            case HEAVY_TROOPER -> new ItemStack(ModItems.RIOT_BATON);
+            case PYRO_MANIAC -> new ItemStack(ModItems.SCRAP_MAUL);
+        };
+    }
+
+    @Nullable
+    @Override
+    public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason,
+                                 @Nullable EntityData entityData, @Nullable NbtCompound entityNbt) {
+        EntityData data = super.initialize(world, difficulty, spawnReason, entityData, entityNbt);
+        RaiderClass[] all = RaiderClass.values();
+        configureClass(all[this.random.nextInt(all.length)]);
+        return data;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!this.getWorld().isClient) {
+            int hr = this.dataTracker.get(HIT_REACTION_TICKS);
+            if (hr > 0) this.dataTracker.set(HIT_REACTION_TICKS, hr - 1);
+
+            if (staggerTicks > 0) {
+                staggerTicks--;
+                this.getNavigation().stop();
+                if (staggerTicks == 0) this.dataTracker.set(STAGGERED, false);
+            }
+
+            // Leg fracture limping speed penalty
+            if (InjuryType.hasLegBreak(getInjuryMask()) && this.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED) != null) {
+                double base = getRaiderClass().moveSpeed * 0.45;
+                if (this.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED).getBaseValue() > base) {
+                    this.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED).setBaseValue(base);
+                }
+            }
+
+            // Ranged gunners shoot shotgun or Nagant if not disarmed and not staggered
+            RaiderClass rc = getRaiderClass();
+            if (rc.ranged && !isDisarmed() && !isStaggered() && getTarget() instanceof PlayerEntity target) {
+                double dist = this.distanceTo(target);
+                if (dist > 3.5 && dist < 20.0 && this.canSee(target)) {
+                    if (--gunCooldown <= 0) {
+                        fireGunAt(target, rc == RaiderClass.GUNNER_SHOTGUN);
+                        gunCooldown = rc == RaiderClass.GUNNER_SHOTGUN ? 52 : 68;
+                    }
+                }
+            }
+        }
+    }
+
+    private void fireGunAt(PlayerEntity target, boolean shotgun) {
+        if (!(this.getWorld() instanceof ServerWorld sw)) return;
+        Vec3d start = this.getEyePos();
+        Vec3d dir = target.getEyePos().subtract(start).normalize();
+        // Jaw/eye injuries reduce accuracy
+        float spread = InjuryType.hasJawBreak(getInjuryMask()) ? 0.25f : 0.08f;
+        this.playSound(shotgun ? SoundEvents.ENTITY_GENERIC_EXPLODE : SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST, 0.9f, shotgun ? 1.5f : 1.9f);
+        sw.spawnParticles(ParticleTypes.FLAME, start.x + dir.x * 0.8, start.y, start.z + dir.z * 0.8, shotgun ? 8 : 3, 0.1, 0.1, 0.1, 0.04);
+        sw.spawnParticles(ParticleTypes.SMOKE, start.x + dir.x * 0.8, start.y, start.z + dir.z * 0.8, 6, 0.12, 0.12, 0.12, 0.02);
+
+        double hitChance = shotgun ? 0.72 : 0.65;
+        if (InjuryType.BOTH_EYES_SWOLLEN.isPresent(getInjuryMask())) hitChance *= 0.45;
+        if (this.random.nextFloat() < hitChance - spread) {
+            float dmg = shotgun ? (this.distanceTo(target) < 8.0 ? 7.5f : 4.0f) : 6.0f;
+            target.damage(this.getDamageSources().mobAttack(this), dmg);
+        }
+    }
+
+    public void applyLocalHit(HitZone zone, InjuryType injury, float hitDirX, boolean stagger) {
+        int mask = getInjuryMask() | injury.mask();
+        this.dataTracker.set(INJURY_MASK, mask);
+        this.dataTracker.set(LAST_HIT_ZONE, zone.ordinal());
+        this.dataTracker.set(HIT_REACTION_TICKS, 10);
+        this.dataTracker.set(HIT_DIR_X, hitDirX);
+
+        if (stagger || injury.breaksBone) {
+            this.staggerTicks = Math.max(this.staggerTicks, 36);
+            this.dataTracker.set(STAGGERED, true);
+        }
+
+        // Breaking arm disarms the raider and drops their 3D weapon!
+        if (InjuryType.hasArmBreak(mask) && !isDisarmed()) {
+            this.dataTracker.set(DISARMED, true);
+            ItemStack main = this.getMainHandStack();
+            if (!main.isEmpty()) {
+                this.dropStack(main.copy());
+                this.equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                this.playSound(SoundEvents.ENTITY_ITEM_BREAK, 1.0f, 0.7f);
+            }
+        }
+    }
+
+    public void setDismemberFlag(int bit) {
+        this.dataTracker.set(DISMEMBER_MASK, getDismemberMask() | (1 << bit));
+    }
+
+    @Override
+    protected void dropLoot(DamageSource source, boolean causedByPlayer) {
+        super.dropLoot(source, causedByPlayer);
+        if (causedByPlayer) {
+            this.dropItem(ModItems.RAIDER_TOKEN);
+            if (this.random.nextFloat() < 0.35f) {
+                this.dropItem(ModItems.MED_BANDAGE);
+            }
+        }
+    }
+
+    public RaiderClass getRaiderClass() { return RaiderClass.fromOrdinal(this.dataTracker.get(RAIDER_CLASS)); }
+    public int getInjuryMask() { return this.dataTracker.get(INJURY_MASK); }
+    public int getHitReactionTicks() { return this.dataTracker.get(HIT_REACTION_TICKS); }
+    public HitZone getLastHitZone() {
+        int ord = this.dataTracker.get(LAST_HIT_ZONE);
+        HitZone[] vals = HitZone.values();
+        return (ord >= 0 && ord < vals.length) ? vals[ord] : HitZone.TORSO;
+    }
+    public float getHitDirX() { return this.dataTracker.get(HIT_DIR_X); }
+    public int getDismemberMask() { return this.dataTracker.get(DISMEMBER_MASK); }
+    public boolean isStaggered() { return this.dataTracker.get(STAGGERED); }
+    public boolean isDisarmed() { return this.dataTracker.get(DISARMED); }
+
+    @Override
+    public void writeCustomDataToNbt(NbtCompound nbt) {
+        super.writeCustomDataToNbt(nbt);
+        nbt.putInt("RaiderClass", this.dataTracker.get(RAIDER_CLASS));
+        nbt.putInt("InjuryMask", getInjuryMask());
+        nbt.putInt("DismemberMask", getDismemberMask());
+        nbt.putBoolean("Disarmed", isDisarmed());
+    }
+
+    @Override
+    public void readCustomDataFromNbt(NbtCompound nbt) {
+        super.readCustomDataFromNbt(nbt);
+        this.dataTracker.set(RAIDER_CLASS, nbt.getInt("RaiderClass"));
+        this.dataTracker.set(INJURY_MASK, nbt.getInt("InjuryMask"));
+        this.dataTracker.set(DISMEMBER_MASK, nbt.getInt("DismemberMask"));
+        this.dataTracker.set(DISARMED, nbt.getBoolean("Disarmed"));
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "main_controller", 2, this::predicate));
+    }
+
+    private PlayState predicate(AnimationState<RaiderEntity> state) {
+        if (this.isStaggered()) {
+            state.getController().setAnimation(RawAnimation.begin().thenLoop("stagger"));
+            return PlayState.CONTINUE;
+        }
+        if (this.handSwinging) {
+            state.getController().setAnimation(RawAnimation.begin().thenPlay("attack"));
+            return PlayState.CONTINUE;
+        }
+        if (state.isMoving()) {
+            String walkAnim = InjuryType.hasLegBreak(getInjuryMask()) ? "limp" : "walk";
+            state.getController().setAnimation(RawAnimation.begin().thenLoop(walkAnim));
+            return PlayState.CONTINUE;
+        }
+        state.getController().setAnimation(RawAnimation.begin().thenLoop("idle"));
+        return PlayState.CONTINUE;
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return cache;
+    }
+}

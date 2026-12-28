@@ -1,0 +1,6 @@
+{
+  "parent": "item/handheld",
+  "textures": {
+    "layer0": "lasttrain:item/sawed_off_shotgun"
+  }
+}

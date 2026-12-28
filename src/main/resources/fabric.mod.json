@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "lasttrain",
+  "version": "${version}",
+  "name": "Last Train Brawler",
+  "description": "Постапокалиптический поезд, 3-часовой сюжет, кулачный бой от первого лица, 32 ранения, переломы костей, 12+ добиваний, маски, байки с прыжками и диалоги в стиле Hotline Miami.",
+  "authors": ["LastTrainTeam"],
+  "contact": {},
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.brawler.lasttrain.LastTrainMod"
+    ],
+    "client": [
+      "com.brawler.lasttrain.LastTrainClient"
+    ]
+  },
+  "mixins": [
+    "lasttrain.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "~1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "geckolib": ">=4.4.0"
+  }
+}

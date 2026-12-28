@@ -1,0 +1,25 @@
+{
+  "textures": {
+    "all": "lasttrain:block/blood_stain",
+    "particle": "lasttrain:block/blood_stain"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        0.5,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#all"
+        }
+      }
+    }
+  ]
+}

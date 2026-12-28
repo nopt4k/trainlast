@@ -1,0 +1,55 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "drive": {
+      "loop": true,
+      "animation_length": 0.4,
+      "bones": {
+        "chassis": {
+          "position": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.2": [
+              0,
+              0.5,
+              0
+            ],
+            "0.4": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "crash": {
+      "loop": true,
+      "animation_length": 0.5,
+      "bones": {
+        "chassis": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.25": [
+              12,
+              18,
+              45
+            ],
+            "0.5": [
+              24,
+              35,
+              90
+            ]
+          }
+        }
+      }
+    }
+  }
+}
