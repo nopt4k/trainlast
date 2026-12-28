@@ -10,26 +10,30 @@ public class ClientState {
     public static float adrenaline = 0.0f;
     public static float knuckleBlood = 0.0f;
 
-    // First-person fist punch animation state
+    // Smooth punch animation state
     public static int punchTicks = 0;
-    public static int punchDuration = 10;
+    public static int punchDuration = 11;
     public static int comboIndex = 0; // 0=left jab, 1=right cross, 2=left hook, 3=right uppercut
 
-    // 3D Mask inspect & equip animation (32 ticks: 0..20 inspect/rotate, 20..32 pull onto camera)
+    // Smooth 3D Mask Inspect & Pull-Over-Face animation (46 ticks)
     public static int maskAnimTicks = 0;
-    public static final int MASK_ANIM_MAX = 32;
+    public static final int MASK_ANIM_MAX = 46;
 
-    // Campaign HUD sync
+    // Campaign & moving train sync
     public static String chapterTitle = "";
     public static String statusLine = "";
     public static float trainSpeed = 0.0f;
     public static float chapterProgress = 0.0f;
     public static String activeEvent = "";
     public static boolean atStation = false;
+    public static int actNumber = 1;
+
+    // Smooth continuous scroll distance for 60-144 FPS passing world renderer
+    public static double sceneryScrollZ = 0.0;
 
     public static void triggerPunch() {
         comboIndex = (comboIndex + 1) % 4;
-        punchDuration = (comboIndex == 3) ? 13 : 9;
+        punchDuration = (comboIndex == 3) ? 14 : 10;
         punchTicks = punchDuration;
     }
 

@@ -7,7 +7,9 @@ import com.brawler.lasttrain.world.ModCommands;
 import com.brawler.lasttrain.world.TrainWorldManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
@@ -28,7 +30,19 @@ public class LastTrainMod implements ModInitializer {
         ModPackets.registerServerReceivers();
         ModCommands.init();
 
-        // Main server tick: campaign, living world, grapples, finishers, vehicle hijacks
+        // Auto-spawn EVERY joining player directly ON THE TRAIN in the Wasteland Dimension!
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayerEntity player = handler.getPlayer();
+            server.execute(() -> TrainWorldManager.ensurePlayerOnTrain(server, player, true));
+        });
+
+        // Keep respawning players ON THE TRAIN!
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            if (newPlayer.getServer() != null) {
+                TrainWorldManager.ensurePlayerOnTrain(newPlayer.getServer(), newPlayer, false);
+            }
+        });
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             TrainWorldManager.tickServer(server);
             GrappleHandler.tickServer(server);
@@ -38,9 +52,9 @@ public class LastTrainMod implements ModInitializer {
             }
         });
 
-        // Mask cracking & damage reduction when player gets hit
-        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamageTaken, damageTaken, blocked) -> {
-            if (entity instanceof ServerPlayerEntity sp && damageTaken > 1.5f) {
+        // 1.20.1-compatible ALLOW_DAMAGE for mask cracking & camera punch feedback
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            if (entity instanceof ServerPlayerEntity sp && amount > 1.5f) {
                 PlayerCombatState st = PlayerCombatState.get(sp);
                 if (st.activeMask != MaskType.NONE) {
                     MaskType before = st.activeMask;
@@ -51,10 +65,11 @@ public class LastTrainMod implements ModInitializer {
                     }
                     ModPackets.syncPlayerState(sp, false);
                 }
-                ModPackets.sendCameraImpulse(sp, 0.9f, 4.5f, (sp.getRandom().nextBoolean() ? 5.0f : -5.0f), 1, 0.45f);
+                ModPackets.sendCameraImpulse(sp, 0.8f, 3.8f, (sp.getRandom().nextBoolean() ? 4.2f : -4.2f), 1, 0.40f);
             }
+            return true;
         });
 
-        LOGGER.info("LastTrainBrawler initialized! Use /lasttrain start to board the Last Train.");
+        LOGGER.info("LastTrainBrawler v2 initialized!");
     }
 }

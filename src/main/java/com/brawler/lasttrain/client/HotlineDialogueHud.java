@@ -18,13 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Hotline Miami-style VHS/Neon Dialogue Box:
- * - Tilted dark box with crimson/neon glowing border & animated scanlines
- * - Animated 2-frame glitching NPC portrait on the left
- * - Typewriter text reveal with per-character teletype sound blips
- * - Loads story dialogues from assets/lasttrain/dialogues/<id>.json
- */
 public class HotlineDialogueHud {
     public record Line(String speaker, String portrait, int accentColor, float voicePitch, String text) {}
 
@@ -82,9 +75,7 @@ public class HotlineDialogueHud {
         }
     }
 
-    public static boolean isActive() {
-        return currentIndex >= 0 && currentIndex < QUEUE.size();
-    }
+    public static boolean isActive() { return currentIndex >= 0 && currentIndex < QUEUE.size(); }
 
     public static void tick() {
         if (!isActive()) return;
@@ -101,9 +92,7 @@ public class HotlineDialogueHud {
             }
         } else {
             autoCloseTicks++;
-            if (autoCloseTicks > 110) {
-                advanceOrClose();
-            }
+            if (autoCloseTicks > 120) advanceOrClose();
         }
     }
 
@@ -114,45 +103,38 @@ public class HotlineDialogueHud {
         int sh = client.getWindow().getScaledHeight();
 
         Line line = QUEUE.get(currentIndex);
-        int boxW = Math.min(380, sw - 30);
-        int boxH = 74;
+        int boxW = Math.min(390, sw - 28);
+        int boxH = 76;
         int x = (sw - boxW) / 2;
         int y = sh - boxH - 36;
 
-        // Slight Hotline Miami VHS jitter
         int jitterX = (tickCounter % 11 == 0) ? 1 : 0;
         int jitterY = (tickCounter % 17 == 0) ? -1 : 0;
         int accent = 0xFF000000 | line.accentColor;
 
-        // Neon shadow border + dark VHS frame
         ctx.fill(x - 3 + jitterX, y - 3 + jitterY, x + boxW + 3 + jitterX, y + boxH + 3 + jitterY, accent);
-        ctx.fill(x + jitterX, y + jitterY, x + boxW + jitterX, y + boxH + jitterY, 0xEC09070D);
+        ctx.fill(x + jitterX, y + jitterY, x + boxW + jitterX, y + boxH + jitterY, 0xEE08060C);
 
-        // Scanlines across dialogue box
         for (int sy = y; sy < y + boxH; sy += 4) {
-            ctx.fill(x, sy, x + boxW, sy + 1, 0x22FFFFFF);
+            ctx.fill(x, sy, x + boxW, sy + 1, 0x20FFFFFF);
         }
 
-        // Animated 2-frame talking NPC portrait on left
         boolean mouthOpen = revealedChars < line.text.length() && (tickCounter / 3) % 2 == 0;
         Identifier portraitTex = new Identifier(LastTrainMod.MOD_ID,
                 "textures/gui/portraits/" + line.portrait + (mouthOpen ? "_talk.png" : "_idle.png"));
         RenderSystem.enableBlend();
-        ctx.fill(x + 6, y + 6, x + 66, y + 66, 0xFF150919);
-        ctx.drawTexture(portraitTex, x + 8, y + 8, 0, 0, 56, 56, 56, 56);
+        ctx.fill(x + 6, y + 6, x + 68, y + 68, 0xFF150919);
+        ctx.drawTexture(portraitTex, x + 8, y + 8, 0, 0, 58, 58, 58, 58);
 
-        // Speaker Name + Typewriter Text
-        ctx.drawTextWithShadow(client.textRenderer, line.speaker, x + 76, y + 8, accent);
+        ctx.drawTextWithShadow(client.textRenderer, line.speaker, x + 78, y + 8, accent);
 
         String shown = line.text.substring(0, Math.min(revealedChars, line.text.length()));
-        int textMaxW = boxW - 86;
-        var wrapped = client.textRenderer.wrapLines(net.minecraft.text.Text.literal(shown), textMaxW);
+        var wrapped = client.textRenderer.wrapLines(net.minecraft.text.Text.literal(shown), boxW - 88);
         int ty = y + 23;
         for (var ordered : wrapped) {
-            ctx.drawTextWithShadow(client.textRenderer, ordered, x + 76, ty, 0xFFF2F2F2);
+            ctx.drawTextWithShadow(client.textRenderer, ordered, x + 78, ty, 0xFFF2F2F2);
             ty += 11;
         }
-
         ctx.drawTextWithShadow(client.textRenderer, "[H] Далее >>", x + boxW - 72, y + boxH - 13, 0xAAFF4477);
     }
 }

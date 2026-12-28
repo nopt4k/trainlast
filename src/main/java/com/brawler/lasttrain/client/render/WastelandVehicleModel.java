@@ -31,10 +31,10 @@ public class WastelandVehicleModel extends GeoModel<WastelandVehicleEntity> {
         CoreGeoBone fw = getAnimationProcessor().getBone("wheel_front");
         CoreGeoBone rw = getAnimationProcessor().getBone("wheel_rear");
         CoreGeoBone chassis = getAnimationProcessor().getBone("chassis");
+        CoreGeoBone driver = getAnimationProcessor().getBone("driver");
         if (fw != null) fw.setRotX(spinRad);
         if (rw != null) rw.setRotX(spinRad);
-        if (chassis != null && entity.isCrashing()) {
-            chassis.setRotZ(spinRad * 0.45f);
-        }
+        if (driver != null) driver.setHidden(entity.isCrashing());
+        if (chassis != null && entity.isCrashing()) chassis.setRotZ(spinRad * 0.45f);
     }
 }

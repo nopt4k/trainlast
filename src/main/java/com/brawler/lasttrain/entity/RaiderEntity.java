@@ -26,7 +26,9 @@ import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.core.animation.*;
+import software.bernie.geckolib.core.animation.AnimatableManager;
+import software.bernie.geckolib.core.animation.AnimationController;
+import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.core.object.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
@@ -53,7 +55,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
                 .add(EntityAttributes.GENERIC_MAX_HEALTH, 34.0)
                 .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.30)
                 .add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 5.5)
-                .add(EntityAttributes.GENERIC_FOLLOW_RANGE, 36.0)
+                .add(EntityAttributes.GENERIC_FOLLOW_RANGE, 48.0)
                 .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.15);
     }
 
@@ -75,7 +77,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         this.goalSelector.add(1, new SwimGoal(this));
         this.goalSelector.add(2, new MeleeAttackGoal(this, 1.15, true));
         this.goalSelector.add(5, new WanderAroundFarGoal(this, 0.8));
-        this.goalSelector.add(6, new LookAtEntityGoal(this, PlayerEntity.class, 12.0f));
+        this.goalSelector.add(6, new LookAtEntityGoal(this, PlayerEntity.class, 16.0f));
         this.goalSelector.add(7, new LookAroundGoal(this));
         this.targetSelector.add(1, new RevengeGoal(this));
         this.targetSelector.add(2, new ActiveTargetGoal<>(this, PlayerEntity.class, true));
@@ -132,7 +134,6 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
                 if (staggerTicks == 0) this.dataTracker.set(STAGGERED, false);
             }
 
-            // Leg fracture limping speed penalty
             if (InjuryType.hasLegBreak(getInjuryMask()) && this.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED) != null) {
                 double base = getRaiderClass().moveSpeed * 0.45;
                 if (this.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED).getBaseValue() > base) {
@@ -140,11 +141,10 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
                 }
             }
 
-            // Ranged gunners shoot shotgun or Nagant if not disarmed and not staggered
             RaiderClass rc = getRaiderClass();
             if (rc.ranged && !isDisarmed() && !isStaggered() && getTarget() instanceof PlayerEntity target) {
                 double dist = this.distanceTo(target);
-                if (dist > 3.5 && dist < 20.0 && this.canSee(target)) {
+                if (dist > 3.5 && dist < 22.0 && this.canSee(target)) {
                     if (--gunCooldown <= 0) {
                         fireGunAt(target, rc == RaiderClass.GUNNER_SHOTGUN);
                         gunCooldown = rc == RaiderClass.GUNNER_SHOTGUN ? 52 : 68;
@@ -158,16 +158,15 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         if (!(this.getWorld() instanceof ServerWorld sw)) return;
         Vec3d start = this.getEyePos();
         Vec3d dir = target.getEyePos().subtract(start).normalize();
-        // Jaw/eye injuries reduce accuracy
         float spread = InjuryType.hasJawBreak(getInjuryMask()) ? 0.25f : 0.08f;
         this.playSound(shotgun ? SoundEvents.ENTITY_GENERIC_EXPLODE : SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST, 0.9f, shotgun ? 1.5f : 1.9f);
         sw.spawnParticles(ParticleTypes.FLAME, start.x + dir.x * 0.8, start.y, start.z + dir.z * 0.8, shotgun ? 8 : 3, 0.1, 0.1, 0.1, 0.04);
         sw.spawnParticles(ParticleTypes.SMOKE, start.x + dir.x * 0.8, start.y, start.z + dir.z * 0.8, 6, 0.12, 0.12, 0.12, 0.02);
 
-        double hitChance = shotgun ? 0.72 : 0.65;
+        double hitChance = shotgun ? 0.70 : 0.62;
         if (InjuryType.BOTH_EYES_SWOLLEN.isPresent(getInjuryMask())) hitChance *= 0.45;
         if (this.random.nextFloat() < hitChance - spread) {
-            float dmg = shotgun ? (this.distanceTo(target) < 8.0 ? 7.5f : 4.0f) : 6.0f;
+            float dmg = shotgun ? (this.distanceTo(target) < 8.0 ? 7.0f : 3.5f) : 5.5f;
             target.damage(this.getDamageSources().mobAttack(this), dmg);
         }
     }
@@ -176,15 +175,19 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         int mask = getInjuryMask() | injury.mask();
         this.dataTracker.set(INJURY_MASK, mask);
         this.dataTracker.set(LAST_HIT_ZONE, zone.ordinal());
-        this.dataTracker.set(HIT_REACTION_TICKS, 10);
+        this.dataTracker.set(HIT_REACTION_TICKS, 12);
         this.dataTracker.set(HIT_DIR_X, hitDirX);
 
         if (stagger || injury.breaksBone) {
-            this.staggerTicks = Math.max(this.staggerTicks, 36);
+            this.staggerTicks = Math.max(this.staggerTicks, 34);
             this.dataTracker.set(STAGGERED, true);
         }
 
-        // Breaking arm disarms the raider and drops their 3D weapon!
+        // Knock off helmet bone on headshot!
+        if (zone == HitZone.HEAD && (injury == InjuryType.CRACKED_HELMET || injury == InjuryType.WALL_SLAM_SCAR)) {
+            setDismemberFlag(1);
+        }
+
         if (InjuryType.hasArmBreak(mask) && !isDisarmed()) {
             this.dataTracker.set(DISARMED, true);
             ItemStack main = this.getMainHandStack();
@@ -244,10 +247,10 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main_controller", 2, this::predicate));
+        controllers.add(new AnimationController<>(this, "main_controller", 3, this::predicate));
     }
 
-    private PlayState predicate(AnimationState<RaiderEntity> state) {
+    private PlayState predicate(software.bernie.geckolib.core.animation.AnimationState<RaiderEntity> state) {
         if (this.isStaggered()) {
             state.getController().setAnimation(RawAnimation.begin().thenLoop("stagger"));
             return PlayState.CONTINUE;

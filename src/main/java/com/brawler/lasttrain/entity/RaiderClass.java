@@ -2,11 +2,11 @@ package com.brawler.lasttrain.entity;
 
 public enum RaiderClass {
     SCOUT("scout", "Шнырь-разведчик", 26.0, 0.34, 4.5, false, false),
-    BRUTE("brute", "Громила с битой", 44.0, 0.25, 7.5, false, false),
+    BRUTE("brute", "Громила с битой", 44.0, 0.25, 7.0, false, false),
     KNUCKLER("knuckler", "Боец с кастетами", 34.0, 0.31, 6.0, false, false),
-    GUNNER_SHOTGUN("gunner_shotgun", "Стрелок с обрезом", 30.0, 0.27, 8.0, true, false),
-    GUNNER_NAGANT("gunner_nagant", "Стрелок с Наганом", 28.0, 0.28, 7.0, true, false),
-    HEAVY_TROOPER("heavy_trooper", "Тяжёлый штурмовик", 56.0, 0.23, 8.5, false, true),
+    GUNNER_SHOTGUN("gunner_shotgun", "Стрелок с обрезом", 30.0, 0.27, 7.5, true, false),
+    GUNNER_NAGANT("gunner_nagant", "Стрелок с Наганом", 28.0, 0.28, 6.5, true, false),
+    HEAVY_TROOPER("heavy_trooper", "Тяжёлый штурмовик", 54.0, 0.23, 8.0, false, true),
     PYRO_MANIAC("pyro_maniac", "Поджигатель", 36.0, 0.30, 6.5, false, false);
 
     public final String id;
@@ -30,7 +30,6 @@ public enum RaiderClass {
 
     public static RaiderClass fromOrdinal(int ord) {
         RaiderClass[] vals = values();
-        if (ord < 0 || ord >= vals.length) return SCOUT;
-        return vals[ord];
+        return (ord >= 0 && ord < vals.length) ? vals[ord] : SCOUT;
     }
 }

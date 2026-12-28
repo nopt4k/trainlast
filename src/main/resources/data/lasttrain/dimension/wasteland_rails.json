@@ -1,0 +1,30 @@
+{
+  "type": "lasttrain:wasteland_rails",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "minecraft:badlands",
+      "lakes": false,
+      "features": false,
+      "layers": [
+        {
+          "block": "minecraft:bedrock",
+          "height": 1
+        },
+        {
+          "block": "minecraft:terracotta",
+          "height": 58
+        },
+        {
+          "block": "minecraft:red_sandstone",
+          "height": 4
+        },
+        {
+          "block": "minecraft:red_sand",
+          "height": 1
+        }
+      ],
+      "structure_overrides": []
+    }
+  }
+}

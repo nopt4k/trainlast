@@ -13,19 +13,17 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 public class TrainMirrorBlock extends Block {
-    public TrainMirrorBlock(Settings settings) {
-        super(settings);
-    }
+    public TrainMirrorBlock(Settings settings) { super(settings); }
 
     @Override
     public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
         if (!world.isClient && hand == Hand.MAIN_HAND && player instanceof ServerPlayerEntity sp) {
             PlayerCombatState st = PlayerCombatState.get(sp);
             int bloodPct = Math.round(st.knuckleBlood * 100.0f);
-            sp.sendMessage(Text.literal("§8[ЗЕРКАЛО В ТАМБУРЕ] §fМаска: §e" + st.activeMask.ruName
+            sp.sendMessage(Text.literal("§8[ЗЕРКАЛО] §fМаска: §e" + st.activeMask.ruName
                     + " §7| §fОбмотка: §6" + st.fistWrap.ruName
                     + " §7| §fКровь на руках: §c" + bloodPct + "%"
-                    + " §7| §fСломано костей врагам: §4" + st.totalBonesBroken), false);
+                    + " §7| §fСломано костей: §4" + st.totalBonesBroken), false);
         }
         return ActionResult.SUCCESS;
     }

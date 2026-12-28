@@ -20,10 +20,7 @@ public class HeldItemRendererMixin {
                                        Hand hand, float swingProgress, ItemStack item, float equipProgress,
                                        MatrixStack matrices, VertexConsumerProvider vertexConsumers,
                                        int light, CallbackInfo ci) {
-        // Show vanilla item when actively eating/drinking food, otherwise show 3D Boxing Fists & Mask Inspect!
-        if (player.isUsingItem() && item.isFood()) {
-            return;
-        }
+        if (player.isUsingItem() && item.isFood()) return;
         if (ClientState.maskAnimTicks > 0 || item.isEmpty() || !item.isFood()) {
             if (hand == Hand.MAIN_HAND) {
                 FirstPersonFistsRenderer.renderBothFists(player, tickDelta, matrices, vertexConsumers, light);

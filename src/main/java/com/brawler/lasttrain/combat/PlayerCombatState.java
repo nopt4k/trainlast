@@ -11,10 +11,10 @@ public class PlayerCombatState {
 
     public MaskType activeMask = MaskType.NONE;
     public int maskDurability = 0;
-    public int maskDamageStage = 0; // 0..3 HUD cracks
+    public int maskDamageStage = 0;
     public FistWrapType fistWrap = FistWrapType.DIRTY_BANDAGES;
-    public float adrenaline = 0.0f; // 0..100
-    public float knuckleBlood = 0.0f; // 0..1
+    public float adrenaline = 0.0f;
+    public float knuckleBlood = 0.0f;
     public int comboStep = 0;
     public long lastPunchTick = 0;
     public int totalBonesBroken = 0;

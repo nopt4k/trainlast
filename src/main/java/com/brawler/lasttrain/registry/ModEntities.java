@@ -16,7 +16,7 @@ public class ModEntities {
             Registries.ENTITY_TYPE,
             new Identifier(LastTrainMod.MOD_ID, "raider"),
             FabricEntityTypeBuilder.create(SpawnGroup.MONSTER, RaiderEntity::new)
-                    .dimensions(EntityDimensions.fixed(0.7f, 1.95f))
+                    .dimensions(EntityDimensions.fixed(0.75f, 1.95f))
                     .build()
     );
 
@@ -24,7 +24,7 @@ public class ModEntities {
             Registries.ENTITY_TYPE,
             new Identifier(LastTrainMod.MOD_ID, "station_boss"),
             FabricEntityTypeBuilder.create(SpawnGroup.MONSTER, StationBossEntity::new)
-                    .dimensions(EntityDimensions.fixed(0.95f, 2.3f))
+                    .dimensions(EntityDimensions.fixed(1.05f, 2.35f))
                     .build()
     );
 
@@ -32,7 +32,7 @@ public class ModEntities {
             Registries.ENTITY_TYPE,
             new Identifier(LastTrainMod.MOD_ID, "wasteland_vehicle"),
             FabricEntityTypeBuilder.create(SpawnGroup.MISC, WastelandVehicleEntity::new)
-                    .dimensions(EntityDimensions.fixed(1.8f, 1.35f))
+                    .dimensions(EntityDimensions.fixed(1.9f, 1.45f))
                     .build()
     );
 
@@ -40,7 +40,7 @@ public class ModEntities {
             Registries.ENTITY_TYPE,
             new Identifier(LastTrainMod.MOD_ID, "story_npc"),
             FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, StoryNpcEntity::new)
-                    .dimensions(EntityDimensions.fixed(0.7f, 1.95f))
+                    .dimensions(EntityDimensions.fixed(0.75f, 1.95f))
                     .build()
     );
 

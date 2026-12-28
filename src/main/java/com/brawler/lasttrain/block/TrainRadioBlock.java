@@ -21,9 +21,7 @@ public class TrainRadioBlock extends Block {
             "Радио выключено"
     };
 
-    public TrainRadioBlock(Settings settings) {
-        super(settings);
-    }
+    public TrainRadioBlock(Settings settings) { super(settings); }
 
     @Override
     public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {

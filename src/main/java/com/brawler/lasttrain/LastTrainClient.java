@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
@@ -26,51 +27,40 @@ public class LastTrainClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // Entity GeckoLib Renderers
         EntityRendererRegistry.register(ModEntities.RAIDER, RaiderRenderer::new);
         EntityRendererRegistry.register(ModEntities.STATION_BOSS, StationBossRenderer::new);
         EntityRendererRegistry.register(ModEntities.WASTELAND_VEHICLE, WastelandVehicleRenderer::new);
         EntityRendererRegistry.register(ModEntities.STORY_NPC, StoryNpcRenderer::new);
 
-        // Keybindings
         keyGrapple = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lasttrain.grapple", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, "category.lasttrain"));
         keyFinisher = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lasttrain.finisher", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F, "category.lasttrain"));
         keyMask = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lasttrain.mask", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, "category.lasttrain"));
         keyHijackLeap = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lasttrain.hijack", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "category.lasttrain"));
         keyDialogueNext = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lasttrain.dialogue", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_H, "category.lasttrain"));
 
-        // HUD Overlays (Mask visor, blood lens, Campaign bar, Hotline Miami Dialogue)
+        // High-speed 60-144 FPS passing world scenery renderer!
+        WorldRenderEvents.AFTER_ENTITIES.register(TrainSpeedSceneryRenderer::render);
+
+        // HUD Overlays
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
             MaskHudOverlay.render(drawContext, tickDelta);
             CampaignHudOverlay.render(drawContext, tickDelta);
             HotlineDialogueHud.render(drawContext, tickDelta);
         });
 
-        // Client Tick
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             ClientState.tick();
             CameraEffects.tick();
             HotlineDialogueHud.tick();
 
             if (client.player == null) return;
-            while (keyGrapple.wasPressed()) {
-                ClientPlayNetworking.send(ModPackets.C2S_GRAPPLE, PacketByteBufs.empty());
-            }
-            while (keyFinisher.wasPressed()) {
-                ClientPlayNetworking.send(ModPackets.C2S_FINISHER, PacketByteBufs.empty());
-            }
-            while (keyMask.wasPressed()) {
-                ClientPlayNetworking.send(ModPackets.C2S_MASK_TOGGLE, PacketByteBufs.empty());
-            }
-            while (keyHijackLeap.wasPressed()) {
-                ClientPlayNetworking.send(ModPackets.C2S_HIJACK_LEAP, PacketByteBufs.empty());
-            }
-            while (keyDialogueNext.wasPressed()) {
-                HotlineDialogueHud.advanceOrClose();
-            }
+            while (keyGrapple.wasPressed()) ClientPlayNetworking.send(ModPackets.C2S_GRAPPLE, PacketByteBufs.empty());
+            while (keyFinisher.wasPressed()) ClientPlayNetworking.send(ModPackets.C2S_FINISHER, PacketByteBufs.empty());
+            while (keyMask.wasPressed()) ClientPlayNetworking.send(ModPackets.C2S_MASK_TOGGLE, PacketByteBufs.empty());
+            while (keyHijackLeap.wasPressed()) ClientPlayNetworking.send(ModPackets.C2S_HIJACK_LEAP, PacketByteBufs.empty());
+            while (keyDialogueNext.wasPressed()) HotlineDialogueHud.advanceOrClose();
         });
 
-        // S2C Packet Receivers
         ClientPlayNetworking.registerGlobalReceiver(ModPackets.S2C_PLAYER_STATE, (client, handler, buf, sender) -> {
             String maskId = buf.readString();
             int crackStage = buf.readInt();
@@ -109,6 +99,7 @@ public class LastTrainClient implements ClientModInitializer {
             float progress = buf.readFloat();
             String event = buf.readString();
             boolean atStation = buf.readBoolean();
+            int actNumber = buf.readInt();
             client.execute(() -> {
                 ClientState.chapterTitle = title;
                 ClientState.statusLine = status;
@@ -116,6 +107,7 @@ public class LastTrainClient implements ClientModInitializer {
                 ClientState.chapterProgress = progress;
                 ClientState.activeEvent = event;
                 ClientState.atStation = atStation;
+                ClientState.actNumber = actNumber;
             });
         });
     }

@@ -20,7 +20,9 @@ import net.minecraft.util.Hand;
 import net.minecraft.world.World;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.core.animation.*;
+import software.bernie.geckolib.core.animation.AnimatableManager;
+import software.bernie.geckolib.core.animation.AnimationController;
+import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.core.object.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
@@ -79,14 +81,14 @@ public class StoryNpcEntity extends PathAwareEntity implements GeoEntity {
                 ItemStack held = player.getMainHandStack();
                 if (held.isOf(ModItems.RAIDER_TOKEN)) {
                     held.decrement(1);
-                    // Rotate useful wasteland rewards: stew, energy drink, bandage, chain wraps, masks!
-                    int roll = this.random.nextInt(5);
+                    int roll = this.random.nextInt(6);
                     ItemStack reward = switch (roll) {
                         case 0 -> new ItemStack(ModItems.CANNED_STEW, 2);
                         case 1 -> new ItemStack(ModItems.ENERGY_DRINK, 1);
                         case 2 -> new ItemStack(ModItems.MED_BANDAGE, 2);
                         case 3 -> new ItemStack(ModItems.CHAIN_WRAPS, 1);
-                        default -> new ItemStack(ModItems.MASK_WOLF, 1);
+                        case 4 -> new ItemStack(ModItems.MASK_WOLF, 1);
+                        default -> new ItemStack(ModItems.MASK_RESPIRATOR, 1);
                     };
                     player.getInventory().offerOrDrop(reward);
                     player.playSound(SoundEvents.ENTITY_VILLAGER_TRADE, 1.0f, 0.85f);

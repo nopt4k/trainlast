@@ -33,27 +33,26 @@ public class GrappleHandler {
             slamOrThrow(player);
             return;
         }
-        // Grab closest living entity in front within 2.9 blocks
         Vec3d eye = player.getEyePos();
         Vec3d look = player.getRotationVec(1.0f);
         LivingEntity target = player.getWorld().getEntitiesByClass(LivingEntity.class,
-                        player.getBoundingBox().expand(3.0),
-                        e -> e != player && e.isAlive() && e.distanceTo(player) <= 2.9)
+                        player.getBoundingBox().expand(3.5),
+                        e -> CombatSystem.isValidTarget(player, e) && e.getBoundingBox().getCenter().distanceTo(eye) <= 3.4)
                 .stream()
-                .filter(e -> e.getPos().add(0, 1.0, 0).subtract(eye).normalize().dotProduct(look) > 0.45)
-                .min(Comparator.comparingDouble(e -> e.distanceTo(player)))
+                .filter(e -> e.getBoundingBox().getCenter().subtract(eye).normalize().dotProduct(look) > 0.32)
+                .min(Comparator.comparingDouble(e -> e.getBoundingBox().getCenter().distanceTo(eye)))
                 .orElse(null);
 
         if (target == null) {
-            player.sendMessage(Text.literal("§7Нет врага рядом для захвата."), true);
+            player.sendMessage(Text.literal("§7Нет врага рядом для захвата [G]."), true);
             return;
         }
 
         GRAPPLED.put(player.getUuid(), target);
-        GRAPPLE_TICKS.put(player.getUuid(), 80); // up to 4 seconds hold
+        GRAPPLE_TICKS.put(player.getUuid(), 80);
         if (target instanceof MobEntity mob) mob.setAiDisabled(true);
         player.getWorld().playSound(null, player.getBlockPos(), SoundEvents.ITEM_ARMOR_EQUIP_LEATHER, SoundCategory.PLAYERS, 1.0f, 0.7f);
-        player.sendMessage(Text.literal("§e[ЗАХВАТ] §fНажми ЛКМ/G чтобы швырнуть врага об стену или окно!"), true);
+        player.sendMessage(Text.literal("§e[ЗАХВАТ] §fНажми ЛКМ/G чтобы швырнуть врага об стену или в окно!"), true);
     }
 
     public static void slamOrThrow(ServerPlayerEntity player) {
@@ -66,15 +65,15 @@ public class GrappleHandler {
         Vec3d look = player.getRotationVec(1.0f);
         ServerWorld sw = (ServerWorld) player.getWorld();
 
-        // Check for immediate wall, glass window, crate, or burning barrel ahead
+        target.timeUntilRegen = 0;
         boolean smashedEnv = false;
-        for (double d = 1.0; d <= 2.8; d += 0.6) {
+        for (double d = 1.0; d <= 3.0; d += 0.5) {
             BlockPos check = BlockPos.ofFloored(player.getEyePos().add(look.multiply(d)));
             BlockState bs = sw.getBlockState(check);
             if (bs.isOf(Blocks.GLASS) || bs.isOf(Blocks.GLASS_PANE) || bs.isOf(Blocks.GRAY_STAINED_GLASS_PANE)) {
                 sw.breakBlock(check, false);
                 sw.playSound(null, check, SoundEvents.BLOCK_GLASS_BREAK, SoundCategory.BLOCKS, 1.3f, 0.85f);
-                target.damage(player.getDamageSources().playerAttack(player), 14.0f * st.activeMask.throwDamageMult);
+                target.damage(player.getDamageSources().playerAttack(player), 15.0f * st.activeMask.throwDamageMult);
                 if (target instanceof RaiderEntity r) r.applyLocalHit(HitZone.TORSO, InjuryType.GLASS_BACK_CUTS, 1.0f, true);
                 player.sendMessage(Text.literal("§c[ОКНО ПРОБИТО] §fШвырнул врага сквозь стекло!"), true);
                 smashedEnv = true;
@@ -82,21 +81,20 @@ public class GrappleHandler {
             } else if (bs.isOf(ModBlocks.SUPPLY_CRATE)) {
                 sw.breakBlock(check, false);
                 SupplyCrateBlock.spawnCrateLoot(sw, check);
-                target.damage(player.getDamageSources().playerAttack(player), 13.0f * st.activeMask.throwDamageMult);
+                target.damage(player.getDamageSources().playerAttack(player), 14.0f * st.activeMask.throwDamageMult);
                 if (target instanceof RaiderEntity r) r.applyLocalHit(HitZone.LEGS, InjuryType.WOOD_SPLINTERS, 1.0f, true);
                 smashedEnv = true;
                 break;
             } else if (bs.isOf(ModBlocks.BURNING_BARREL)) {
                 target.setOnFireFor(5);
-                target.damage(player.getDamageSources().playerAttack(player), 15.0f * st.activeMask.throwDamageMult);
+                target.damage(player.getDamageSources().playerAttack(player), 16.0f * st.activeMask.throwDamageMult);
                 if (target instanceof RaiderEntity r) r.applyLocalHit(HitZone.TORSO, InjuryType.PIPE_BURN, 1.0f, true);
                 smashedEnv = true;
                 break;
             } else if (bs.isSolidBlock(sw, check)) {
-                // Wall slam!
                 sw.playSound(null, check, SoundEvents.ENTITY_IRON_GOLEM_DAMAGE, SoundCategory.PLAYERS, 1.2f, 0.7f);
                 CombatSystem.playBoneCrunch(sw, target);
-                target.damage(player.getDamageSources().playerAttack(player), 13.5f * st.activeMask.throwDamageMult);
+                target.damage(player.getDamageSources().playerAttack(player), 14.5f * st.activeMask.throwDamageMult);
                 if (target instanceof RaiderEntity r) r.applyLocalHit(HitZone.HEAD, InjuryType.WALL_SLAM_SCAR, 1.0f, true);
                 player.sendMessage(Text.literal("§4[УДАР ОБ СТЕНУ] §cВпечатал головой в перегородку!"), true);
                 smashedEnv = true;
@@ -104,15 +102,15 @@ public class GrappleHandler {
             }
         }
 
-        Vec3d launch = look.multiply(smashedEnv ? 0.35 : 1.25).add(0, 0.32, 0);
+        Vec3d launch = look.multiply(smashedEnv ? 0.35 : 1.35).add(0, 0.32, 0);
         target.setVelocity(launch);
         target.velocityModified = true;
         if (!smashedEnv) {
-            target.damage(player.getDamageSources().playerAttack(player), 7.5f * st.activeMask.throwDamageMult);
+            target.damage(player.getDamageSources().playerAttack(player), 8.5f * st.activeMask.throwDamageMult);
         }
-        CombatSystem.spawnBloodSpray(sw, target.getPos().add(0, 1.3, 0), look, 18);
+        CombatSystem.spawnBloodSpray(sw, target.getBoundingBox().getCenter(), look, 18);
         CombatSystem.placeBloodDecal(sw, target.getBlockPos());
-        ModPackets.sendCameraImpulse(player, 0.9f, -4.5f, 4.0f, 2, 0.4f);
+        ModPackets.sendCameraImpulse(player, 0.8f, -4.0f, 3.5f, 2, 0.35f);
     }
 
     public static void tickServer(MinecraftServer server) {

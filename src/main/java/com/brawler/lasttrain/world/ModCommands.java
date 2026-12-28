@@ -1,5 +1,6 @@
 package com.brawler.lasttrain.world;
 
+import com.brawler.lasttrain.combat.CombatSystem;
 import com.brawler.lasttrain.entity.WastelandVehicleEntity;
 import com.brawler.lasttrain.network.ModPackets;
 import com.brawler.lasttrain.registry.ModEntities;
@@ -18,8 +19,7 @@ public class ModCommands {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(CommandManager.literal("lasttrain")
                     .then(CommandManager.literal("start").executes(ctx -> {
-                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                        TrainWorldManager.startCampaign((ServerWorld) p.getWorld(), p);
+                        TrainWorldManager.startCampaign(ctx.getSource().getServer());
                         return 1;
                     }))
                     .then(CommandManager.literal("stop").executes(ctx -> {
@@ -27,21 +27,25 @@ public class ModCommands {
                         ctx.getSource().sendFeedback(() -> Text.literal("§7Кампания остановлена."), false);
                         return 1;
                     }))
+                    .then(CommandManager.literal("pvp").executes(ctx -> {
+                        CombatSystem.friendlyFire = !CombatSystem.friendlyFire;
+                        ctx.getSource().sendFeedback(() -> Text.literal(CombatSystem.friendlyFire
+                                ? "§cФрендли-фаер (PvP) ВКЛЮЧЁН."
+                                : "§aФрендли-фаер (PvP) ВЫКЛЮЧЕН (безопасно для коопа)."), false);
+                        return 1;
+                    }))
                     .then(CommandManager.literal("reststop").executes(ctx -> {
-                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                        TrainWorldManager.forceRestStop((ServerWorld) p.getWorld(), p);
+                        TrainWorldManager.forceRestStop(ctx.getSource().getServer());
                         return 1;
                     }))
                     .then(CommandManager.literal("chapter")
                             .then(CommandManager.argument("num", IntegerArgumentType.integer(1, 8)).executes(ctx -> {
-                                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
                                 int num = IntegerArgumentType.getInteger(ctx, "num");
-                                TrainWorldManager.jumpToChapter((ServerWorld) p.getWorld(), p, num);
+                                TrainWorldManager.jumpToChapter(ctx.getSource().getServer(), num);
                                 return 1;
                             })))
                     .then(CommandManager.literal("boss").executes(ctx -> {
-                        ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
-                        TrainWorldManager.jumpToChapter((ServerWorld) p.getWorld(), p, 8);
+                        TrainWorldManager.jumpToChapter(ctx.getSource().getServer(), 8);
                         return 1;
                     }))
                     .then(CommandManager.literal("event")
@@ -68,7 +72,8 @@ public class ModCommands {
                                 ServerWorld sw = (ServerWorld) p.getWorld();
                                 WastelandVehicleEntity veh = ModEntities.WASTELAND_VEHICLE.create(sw);
                                 if (veh != null) {
-                                    veh.refreshPositionAndAngles(p.getX() + 6.0, p.getY(), p.getZ(), 0, 0);
+                                    veh.refreshPositionAndAngles(TrainWorldManager.TRAIN_ORIGIN.getX() + 8.5,
+                                            TrainWorldManager.TRAIN_ORIGIN.getY(), p.getZ(), 0, 0);
                                     veh.configure(WastelandVehicleEntity.VehicleType.byId(StringArgumentType.getString(ctx, "type")));
                                     sw.spawnEntity(veh);
                                 }
@@ -81,12 +86,14 @@ public class ModCommands {
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_WELDER));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_RESPIRATOR));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_PIG));
+                        p.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_SKELETON));
+                        p.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_RAVEN));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.CHAIN_WRAPS));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.CANNED_STEW, 4));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.ENERGY_DRINK, 3));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MED_BANDAGE, 4));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.RAIDER_TOKEN, 5));
-                        p.sendMessage(Text.literal("§eВыдан набор выжившего (маски, обмотка, еда, бинты)!"), false);
+                        p.sendMessage(Text.literal("§eВыдан полный набор выжившего (все 7 3D-масок, цепи, еда, бинты)!"), false);
                         return 1;
                     }))
             );

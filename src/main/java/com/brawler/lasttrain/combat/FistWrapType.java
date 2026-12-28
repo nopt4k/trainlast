@@ -2,9 +2,9 @@ package com.brawler.lasttrain.combat;
 
 public enum FistWrapType {
     DIRTY_BANDAGES("dirty_bandages", "Грязные бинты", 0.0f, 1.0f, 1.0f),
-    LEATHER_PADS("leather_pads", "Кожаные накладки", 1.5f, 1.05f, 0.75f),
-    CHAIN_WRAPS("chain_wraps", "Обмотка с цепью", 3.2f, 1.65f, 1.10f),
-    TACTICAL_WRAPS("tactical_wraps", "Тактические бинты", 2.4f, 1.30f, 0.85f);
+    LEATHER_PADS("leather_pads", "Кожаные накладки", 1.8f, 1.10f, 0.78f),
+    CHAIN_WRAPS("chain_wraps", "Обмотка с цепью", 3.5f, 1.70f, 1.10f),
+    TACTICAL_WRAPS("tactical_wraps", "Тактические бинты", 2.6f, 1.35f, 0.85f);
 
     public final String id;
     public final String ruName;

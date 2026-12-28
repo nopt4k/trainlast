@@ -12,16 +12,12 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 public class SupplyCrateBlock extends Block {
-    public SupplyCrateBlock(Settings settings) {
-        super(settings);
-    }
+    public SupplyCrateBlock(Settings settings) { super(settings); }
 
     @Override
     public void onBreak(World world, BlockPos pos, BlockState state, PlayerEntity player) {
         super.onBreak(world, pos, state, player);
-        if (!world.isClient) {
-            spawnCrateLoot(world, pos);
-        }
+        if (!world.isClient) spawnCrateLoot(world, pos);
     }
 
     public static void spawnCrateLoot(World world, BlockPos pos) {

@@ -6,8 +6,10 @@ import com.brawler.lasttrain.registry.ModBlocks;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,8 +23,16 @@ public class MinecraftClientMixin {
         MinecraftClient client = (MinecraftClient) (Object) this;
         if (client.player == null || client.world == null) return;
 
-        // Allow normal block breaking unless hitting air, an entity, or a smashable supply crate
-        boolean hitNormalBlock = client.crosshairTarget != null
+        int targetId = -1;
+        if (client.crosshairTarget instanceof EntityHitResult ehr) {
+            targetId = ehr.getEntity().getId();
+        } else if (client.targetedEntity != null) {
+            targetId = client.targetedEntity.getId();
+        }
+
+        // Only allow vanilla block breaking when aiming strictly at a non-crate solid block with NO mob targeted
+        boolean hitNormalBlock = targetId == -1
+                && client.crosshairTarget != null
                 && client.crosshairTarget.getType() == HitResult.Type.BLOCK
                 && !client.world.getBlockState(((BlockHitResult) client.crosshairTarget).getBlockPos()).isOf(ModBlocks.SUPPLY_CRATE);
 
@@ -30,6 +40,7 @@ public class MinecraftClientMixin {
             ClientState.triggerPunch();
             PacketByteBuf buf = PacketByteBufs.create();
             buf.writeInt(ClientState.comboIndex);
+            buf.writeInt(targetId);
             ClientPlayNetworking.send(ModPackets.C2S_PUNCH, buf);
             cir.setReturnValue(true);
         }

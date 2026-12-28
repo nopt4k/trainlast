@@ -8,9 +8,7 @@ import net.minecraft.util.math.random.Random;
 import net.minecraft.world.World;
 
 public class BurningBarrelBlock extends Block {
-    public BurningBarrelBlock(Settings settings) {
-        super(settings);
-    }
+    public BurningBarrelBlock(Settings settings) { super(settings); }
 
     @Override
     public void randomDisplayTick(BlockState state, World world, BlockPos pos, Random random) {

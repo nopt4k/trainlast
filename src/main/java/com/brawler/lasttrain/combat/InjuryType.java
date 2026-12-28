@@ -4,9 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/**
- * 32 unique injuries mapped directly to bits 0..31 of an entity's synced int injuryMask.
- */
 public enum InjuryType {
     // HEAD & FACE (0..9)
     SPLIT_EYEBROW(0, HitZone.HEAD, false, "Рассечённая бровь"),
@@ -16,7 +13,7 @@ public enum InjuryType {
     SPLIT_LIP(4, HitZone.HEAD, false, "Разбитая губа"),
     KNOCKED_TEETH(5, HitZone.HEAD, true, "Выбитые зубы"),
     DISLOCATED_JAW(6, HitZone.HEAD, true, "Вывихнутая челюсть"),
-    CRACKED_HELMET(7, HitZone.HEAD, false, "Трещина на маске/шлеме"),
+    CRACKED_HELMET(7, HitZone.HEAD, false, "Сорванный/треснутый шлем"),
     WALL_SLAM_SCAR(8, HitZone.HEAD, true, "Кровавый след на лбу"),
     TORN_EAR(9, HitZone.HEAD, false, "Рваное ухо"),
 
@@ -25,7 +22,7 @@ public enum InjuryType {
     BROKEN_RIBS(11, HitZone.TORSO, true, "Сломанные рёбра"),
     CHEST_SLASH(12, HitZone.TORSO, false, "Глубокий порез на груди"),
     SHATTERED_ARMOR(13, HitZone.TORSO, false, "Пробитая броня"),
-    PIPE_BURN(14, HitZone.TORSO, false, "Ожог от горячей трубы"),
+    PIPE_BURN(14, HitZone.TORSO, false, "Ожог от горячей бочки"),
     CHOKE_MARKS(15, HitZone.TORSO, false, "Следы захвата на шее"),
     GLASS_BACK_CUTS(16, HitZone.TORSO, false, "Порезы спины от стекла"),
     INTERNAL_BLEEDING(17, HitZone.TORSO, true, "Внутреннее кровотечение"),
@@ -44,8 +41,8 @@ public enum InjuryType {
     THIGH_HEMATOMA(26, HitZone.LEGS, false, "Гематома на бедре"),
     BROKEN_SHIN(27, HitZone.LEGS, true, "Перелом голени"),
     TORN_KNEE_PANTS(28, HitZone.LEGS, false, "Содранное колено"),
-    ROAD_RASH(29, HitZone.LEGS, false, "Рана от колёс/асфальта"),
-    WOOD_SPLINTERS(30, HitZone.LEGS, false, "Осколки в ноге"),
+    ROAD_RASH(29, HitZone.LEGS, false, "Рана от колёс и шпал"),
+    WOOD_SPLINTERS(30, HitZone.LEGS, false, "Осколки ящика в ноге"),
     SPRAINED_ANKLE(31, HitZone.LEGS, true, "Подвёрнутая лодыжка");
 
     public final int bit;
@@ -60,24 +57,17 @@ public enum InjuryType {
         this.ruName = ruName;
     }
 
-    public int mask() {
-        return 1 << bit;
-    }
-
-    public boolean isPresent(int injuryMask) {
-        return (injuryMask & mask()) != 0;
-    }
+    public int mask() { return 1 << bit; }
+    public boolean isPresent(int injuryMask) { return (injuryMask & mask()) != 0; }
 
     public static InjuryType pickForZone(HitZone zone, int currentMask, boolean preferBoneBreak, Random rng) {
         List<InjuryType> candidates = new ArrayList<>();
         for (InjuryType t : values()) {
             boolean matchesZone = t.zone == zone ||
-                ((zone == HitZone.LEFT_ARM || zone == HitZone.RIGHT_ARM) &&
-                 (t.zone == HitZone.LEFT_ARM || t.zone == HitZone.RIGHT_ARM));
+                    ((zone == HitZone.LEFT_ARM || zone == HitZone.RIGHT_ARM) &&
+                     (t.zone == HitZone.LEFT_ARM || t.zone == HitZone.RIGHT_ARM));
             if (matchesZone && !t.isPresent(currentMask)) {
-                if (!preferBoneBreak || t.breaksBone) {
-                    candidates.add(t);
-                }
+                if (!preferBoneBreak || t.breaksBone) candidates.add(t);
             }
         }
         if (candidates.isEmpty()) {
@@ -85,14 +75,10 @@ public enum InjuryType {
                 if (!t.isPresent(currentMask)) candidates.add(t);
             }
         }
-        if (candidates.isEmpty()) return BROKEN_NOSE;
-        return candidates.get(rng.nextInt(candidates.size()));
+        return candidates.isEmpty() ? BROKEN_NOSE : candidates.get(rng.nextInt(candidates.size()));
     }
 
-    public static int countInjuries(int mask) {
-        return Integer.bitCount(mask);
-    }
-
+    public static int countInjuries(int mask) { return Integer.bitCount(mask); }
     public static boolean hasHeadInjury(int mask) { return (mask & 0x000003FF) != 0; }
     public static boolean hasTorsoInjury(int mask) { return (mask & 0x0003FC00) != 0; }
     public static boolean hasArmInjury(int mask) { return (mask & 0x01FC0000) != 0; }

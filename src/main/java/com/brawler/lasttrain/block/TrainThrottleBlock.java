@@ -14,9 +14,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 public class TrainThrottleBlock extends Block {
-    public TrainThrottleBlock(Settings settings) {
-        super(settings);
-    }
+    public TrainThrottleBlock(Settings settings) { super(settings); }
 
     @Override
     public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {

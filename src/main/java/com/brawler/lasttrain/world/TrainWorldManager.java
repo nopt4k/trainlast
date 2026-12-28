@@ -1,32 +1,48 @@
 package com.brawler.lasttrain.world;
 
+import com.brawler.lasttrain.LastTrainMod;
 import com.brawler.lasttrain.combat.MaskType;
 import com.brawler.lasttrain.combat.PlayerCombatState;
 import com.brawler.lasttrain.entity.*;
 import com.brawler.lasttrain.network.ModPackets;
 import com.brawler.lasttrain.registry.ModBlocks;
 import com.brawler.lasttrain.registry.ModEntities;
+import com.brawler.lasttrain.registry.ModItems;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
+import java.util.List;
 import java.util.Random;
 
 /**
- * Manages the 4-car moving post-apocalyptic train, living passing wasteland scenery,
- * 6 rest stops, random transit events (fire, tunnel, uncoupling), and Final Station boss arena.
+ * Reworked v2 Train World Manager:
+ * - Dedicated custom Wasteland Dimension (lasttrain:wasteland_rails)
+ * - Auto-builds a MASSIVE 6-CAR ARMORED TRAIN (~110 blocks long, 9 blocks wide, climbable roofs!)
+ * - Auto-spawns & teleports ALL players directly INSIDE the train on join/respawn/start
+ * - LETHAL MOVING GROUND PHYSICS: stepping off the moving train onto the ground violently sweeps
+ *   you backward at high speed with road-rash damage & sparks (no calm walking on ground!)
  */
 public class TrainWorldManager {
+    public static final RegistryKey<World> WASTELAND_DIM =
+            RegistryKey.of(RegistryKeys.WORLD, new Identifier(LastTrainMod.MOD_ID, "wasteland_rails"));
+
     public enum RandomEvent {
         NONE(""),
         CABIN_FIRE("ПОЖАР В ВАГОНЕ — ДЫМ!"),
@@ -38,21 +54,69 @@ public class TrainWorldManager {
     }
 
     private static final Random RNG = new Random();
+    public static final BlockPos TRAIN_ORIGIN = new BlockPos(0, 65, 0);
     private static boolean active = false;
-    private static BlockPos trainOrigin = new BlockPos(0, 72, 0);
+    private static boolean trainBuilt = false;
     private static CampaignChapter currentChapter = CampaignChapter.ACT1_DEPOT_ESCAPE;
     private static int chapterTicks = 0;
     private static boolean atRestStop = false;
     private static int restTicks = 0;
-    private static float trainSpeed = 0.0f; // 0.0 (stopped) .. 1.0 (full speed)
-    private static int sceneryOffset = 0;
+    private static float trainSpeed = 0.0f;
     private static RandomEvent activeEvent = RandomEvent.NONE;
     private static int eventTicks = 0;
     private static boolean bossSpawned = false;
 
-    public static void startCampaign(ServerWorld world, ServerPlayerEntity leader) {
+    public static ServerWorld getTrainWorld(MinecraftServer server) {
+        ServerWorld wasteland = server.getWorld(WASTELAND_DIM);
+        return (wasteland != null) ? wasteland : server.getOverworld();
+    }
+
+    /**
+     * Automatically called on player join & respawn so players ALWAYS spawn ON THE TRAIN in the wasteland dimension!
+     */
+    public static void ensurePlayerOnTrain(MinecraftServer server, ServerPlayerEntity player, boolean firstJoin) {
+        ServerWorld world = getTrainWorld(server);
+        if (!trainBuilt) {
+            buildMassiveSixCarTrain(world, TRAIN_ORIGIN);
+            clearStationPlatform(world, TRAIN_ORIGIN);
+            trainBuilt = true;
+        }
+        if (!active) {
+            active = true;
+            currentChapter = CampaignChapter.ACT1_DEPOT_ESCAPE;
+            chapterTicks = 0;
+            atRestStop = false;
+            trainSpeed = 1.0f;
+            activeEvent = RandomEvent.NONE;
+            bossSpawned = false;
+        }
+
+        // Spawn inside Car 3 (Dining/Bar Car) on solid deepslate floor
+        BlockPos safeSpawn = TRAIN_ORIGIN.add(0, 2, -4);
+        player.setSpawnPoint(world.getRegistryKey(), safeSpawn, 0.0f, true, false);
+        player.teleport(world, safeSpawn.getX() + 0.5, safeSpawn.getY(), safeSpawn.getZ() + 0.5, 0.0f, 0.0f);
+        player.setVelocity(Vec3d.ZERO);
+        player.fallDistance = 0.0f;
+
+        if (firstJoin) {
+            // Give starter kit so player can test masks & food immediately
+            if (!player.getInventory().contains(new ItemStack(ModItems.MASK_ROOSTER))) {
+                player.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_ROOSTER));
+                player.getInventory().offerOrDrop(new ItemStack(ModItems.CANNED_STEW, 3));
+                player.getInventory().offerOrDrop(new ItemStack(ModItems.MED_BANDAGE, 2));
+            }
+            ModPackets.syncPlayerState(player, false);
+            ModPackets.sendDialogue(player, currentChapter.startDialogue);
+            player.sendMessage(Text.literal("§c§l[ПОСЛЕДНИЙ ПОЕЗД] §fТы на борту огромного бронепоезда в пустоши! Не падай на рельсы на ходу!"), false);
+        }
+    }
+
+    public static void startCampaign(MinecraftServer server) {
+        ServerWorld world = getTrainWorld(server);
+        buildMassiveSixCarTrain(world, TRAIN_ORIGIN);
+        clearStationPlatform(world, TRAIN_ORIGIN);
+        trainBuilt = true;
         active = true;
-        trainOrigin = new BlockPos(0, 80, 0);
         currentChapter = CampaignChapter.ACT1_DEPOT_ESCAPE;
         chapterTicks = 0;
         atRestStop = false;
@@ -60,13 +124,16 @@ public class TrainWorldManager {
         activeEvent = RandomEvent.NONE;
         bossSpawned = false;
 
-        buildPostApocTrain(world, trainOrigin);
-        clearStationPlatform(world, trainOrigin);
-
-        leader.teleport(world, trainOrigin.getX() + 0.5, trainOrigin.getY() + 1.2, trainOrigin.getZ() + 4.5, 0.0f, 0.0f);
-        leader.playSound(SoundEvents.EVENT_RAID_HORN.value(), 1.2f, 0.65f);
-        ModPackets.sendDialogue(leader, currentChapter.startDialogue);
-        leader.sendMessage(Text.literal("§c§l[ПОСЛЕДНИЙ ПОЕЗД] §fКампания запущена! Поезд набрал ход."), false);
+        int idx = 0;
+        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+            BlockPos spawn = TRAIN_ORIGIN.add((idx % 2 == 0) ? -1 : 1, 2, -4 - idx);
+            p.setSpawnPoint(world.getRegistryKey(), spawn, 0.0f, true, false);
+            p.teleport(world, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0.0f, 0.0f);
+            p.playSound(SoundEvents.EVENT_RAID_HORN.value(), 1.2f, 0.65f);
+            ModPackets.syncPlayerState(p, false);
+            ModPackets.sendDialogue(p, currentChapter.startDialogue);
+            idx++;
+        }
     }
 
     public static void stopCampaign() {
@@ -74,8 +141,13 @@ public class TrainWorldManager {
         trainSpeed = 0.0f;
     }
 
-    public static void jumpToChapter(ServerWorld world, ServerPlayerEntity player, int chapterNum) {
-        if (!active) startCampaign(world, player);
+    public static void jumpToChapter(MinecraftServer server, int chapterNum) {
+        ServerWorld world = getTrainWorld(server);
+        if (!trainBuilt) {
+            buildMassiveSixCarTrain(world, TRAIN_ORIGIN);
+            trainBuilt = true;
+        }
+        active = true;
         currentChapter = CampaignChapter.byNumber(chapterNum);
         chapterTicks = 0;
         atRestStop = false;
@@ -83,135 +155,187 @@ public class TrainWorldManager {
         bossSpawned = false;
 
         if (currentChapter.isFinalStation) {
-            enterFinalStation(world, player);
+            enterFinalStation(world);
         } else {
-            clearStationPlatform(world, trainOrigin);
+            clearStationPlatform(world, TRAIN_ORIGIN);
             trainSpeed = 1.0f;
-            ModPackets.sendDialogue(player, currentChapter.startDialogue);
+            for (ServerPlayerEntity p : world.getPlayers()) {
+                ModPackets.sendDialogue(p, currentChapter.startDialogue);
+            }
         }
     }
 
-    public static void forceRestStop(ServerWorld world, ServerPlayerEntity player) {
-        if (!active) startCampaign(world, player);
+    public static void forceRestStop(MinecraftServer server) {
+        ServerWorld world = getTrainWorld(server);
+        if (!active) startCampaign(server);
         enterRestStop(world);
     }
 
     public static void triggerEvent(RandomEvent event, ServerWorld world) {
         activeEvent = event;
-        eventTicks = 20 * 40; // 40 seconds
+        eventTicks = 20 * 40;
         for (ServerPlayerEntity p : world.getPlayers()) {
             p.sendMessage(Text.literal("§4§l[СОБЫТИЕ] §c" + event.label), false);
             p.playSound(SoundEvents.ENTITY_WITHER_AMBIENT, 0.9f, 0.7f);
         }
         if (event == RandomEvent.CABIN_FIRE) {
-            world.setBlockState(trainOrigin.add(0, 1, 10), Blocks.FIRE.getDefaultState());
+            world.setBlockState(TRAIN_ORIGIN.add(0, 2, 12), Blocks.FIRE.getDefaultState());
         }
     }
 
     public static void onThrottlePulled(ServerPlayerEntity player) {
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
         if (!active) {
-            startCampaign((ServerWorld) player.getWorld(), player);
+            startCampaign(server);
             return;
         }
         if (atRestStop) {
-            departFromRestStop((ServerWorld) player.getWorld());
-            player.sendMessage(Text.literal("§e[КАБИНА] §fДёрнул рычаг хода — поезд трогается!"), true);
+            departFromRestStop(getTrainWorld(server));
+            player.sendMessage(Text.literal("§e[КАБИНА] §fДёрнул рычаг хода — поезд набирает скорость!"), true);
         } else {
-            player.sendMessage(Text.literal("§7Поезд уже идёт на полном ходу."), true);
+            player.sendMessage(Text.literal("§7Бронепоезд уже летит на полном ходу!"), true);
         }
     }
 
     public static void tickServer(MinecraftServer server) {
         if (!active) return;
-        ServerWorld world = server.getOverworld();
+        ServerWorld world = getTrainWorld(server);
         if (world == null || world.getPlayers().isEmpty()) return;
 
-        // Smooth speed transitions
         float targetSpeed = (atRestStop || currentChapter.isFinalStation) ? 0.0f : 1.0f;
         trainSpeed += (targetSpeed - trainSpeed) * 0.05f;
 
         if (atRestStop) {
             tickRestStop(world);
         } else if (currentChapter.isFinalStation) {
-            if (!bossSpawned) {
-                enterFinalStation(world, world.getPlayers().get(0));
-            }
+            if (!bossSpawned) enterFinalStation(world);
         } else {
             tickMovingTrain(world);
         }
 
-        // Sync campaign HUD every 5 ticks
-        if (world.getTime() % 5 == 0) {
+        // LETHAL HIGH-SPEED GROUND CONVEYOR PHYSICS!
+        // When train is moving, stepping onto the wasteland ground sweeps you backward violently!
+        if (trainSpeed > 0.35f) {
+            applyMovingGroundPhysics(world);
+        }
+
+        if (world.getTime() % 4 == 0) {
             float progress = Math.min(1.0f, (float) chapterTicks / Math.max(1, currentChapter.durationTicks));
             String status = atRestStop
                     ? "ОСТАНОВКА: " + currentChapter.nextStopName + " (Рычаг в кабине — поехать)"
-                    : (currentChapter.isFinalStation ? "БОЙ НА ПОСЛЕДНЕЙ СТАНЦИИ" : "В пути • " + currentChapter.nextStopName);
+                    : (currentChapter.isFinalStation ? "БОЙ НА ПОСЛЕДНЕЙ СТАНЦИИ" : "СКОРОСТЬ " + Math.round(trainSpeed * 115) + " КМ/Ч • " + currentChapter.nextStopName);
             for (ServerPlayerEntity p : world.getPlayers()) {
-                ModPackets.sendCampaignHud(p, currentChapter.title, status, trainSpeed, progress, activeEvent.label, atRestStop);
+                ModPackets.sendCampaignHud(p, currentChapter.title, status, trainSpeed, progress, activeEvent.label, atRestStop, currentChapter.act);
             }
+        }
+    }
+
+    private static void applyMovingGroundPhysics(ServerWorld world) {
+        // Train deck spans x in [-4.7, 4.7], z in [-55, 57], y >= TRAIN_ORIGIN.getY() + 1.0
+        for (ServerPlayerEntity p : world.getPlayers()) {
+            if (p.isCreative() || p.isSpectator()) continue;
+            PlayerCombatState st = PlayerCombatState.get(p);
+            if (st.bounceBackTicks > 0) continue; // Safe right after hijacking a bike/car!
+
+            boolean onTrainFootprint = Math.abs(p.getX() - TRAIN_ORIGIN.getX()) <= 4.9
+                    && p.getZ() >= TRAIN_ORIGIN.getZ() - 56.0
+                    && p.getZ() <= TRAIN_ORIGIN.getZ() + 58.0
+                    && p.getY() >= TRAIN_ORIGIN.getY() + 0.8;
+
+            if (!onTrainFootprint && p.getY() <= TRAIN_ORIGIN.getY() + 0.6) {
+                // Violently dragged backward by rushing ground!
+                Vec3d v = p.getVelocity();
+                p.setVelocity(v.x * 0.7, Math.max(v.y, 0.14), -1.65 * trainSpeed);
+                p.velocityModified = true;
+
+                if (world.getTime() % 8 == 0) {
+                    p.damage(world.getDamageSources().flyIntoWall(), 3.0f);
+                    world.spawnParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, p.getX(), p.getY() + 0.2, p.getZ(), 6, 0.3, 0.1, 0.3, 0.04);
+                    p.sendMessage(Text.literal("§4§l[ОПАСНОСТЬ] §cПоезд летит на скорости! Возвращайся на борт!"), true);
+                }
+
+                // If dragged far behind the tail car, emergency respawn/pull back onto tail flatbed after taking damage
+                if (p.getZ() < TRAIN_ORIGIN.getZ() - 78.0) {
+                    p.damage(world.getDamageSources().flyIntoWall(), 4.0f);
+                    p.teleport(world, TRAIN_ORIGIN.getX() + 0.5, TRAIN_ORIGIN.getY() + 2.2, TRAIN_ORIGIN.getZ() - 48.0, 0.0f, 0.0f);
+                    p.sendMessage(Text.literal("§cЕдва успел зацепиться за хвостовую платформу!"), true);
+                }
+            }
+        }
+
+        // Also sweep fallen raiders off the tracks behind the train!
+        Box trackArea = new Box(TRAIN_ORIGIN.add(-30, -2, -75), TRAIN_ORIGIN.add(30, 3, 65));
+        List<RaiderEntity> fallen = world.getEntitiesByClass(RaiderEntity.class, trackArea, r -> {
+            boolean onTrain = Math.abs(r.getX() - TRAIN_ORIGIN.getX()) <= 5.0
+                    && r.getZ() >= TRAIN_ORIGIN.getZ() - 56.0
+                    && r.getZ() <= TRAIN_ORIGIN.getZ() + 58.0
+                    && r.getY() >= TRAIN_ORIGIN.getY() + 0.8;
+            return !onTrain && r.getY() <= TRAIN_ORIGIN.getY() + 0.6 && r.isOnGround();
+        });
+        for (RaiderEntity r : fallen) {
+            r.setVelocity(r.getVelocity().x * 0.5, 0.15, -1.85 * trainSpeed);
+            r.velocityModified = true;
+            if (world.getTime() % 10 == 0) r.damage(world.getDamageSources().flyIntoWall(), 5.0f);
         }
     }
 
     private static void tickMovingTrain(ServerWorld world) {
         chapterTicks++;
 
-        // 1. Living world scenery scrolling past the train!
-        if (world.getTime() % 8 == 0) {
-            scrollLivingScenery(world);
-        }
+        // Thick locomotive smoke, glowing embers & high-speed rushing wind dust streaking BACKWARD (-Z)!
+        if (world.getTime() % 2 == 0) {
+            world.spawnParticles(ParticleTypes.LARGE_SMOKE,
+                    TRAIN_ORIGIN.getX() + 0.5, TRAIN_ORIGIN.getY() + 7.5, TRAIN_ORIGIN.getZ() + 50.5,
+                    3, 0.35, 0.25, 0.4, 0.02);
+            world.spawnParticles(ParticleTypes.FLAME,
+                    TRAIN_ORIGIN.getX() + 0.5, TRAIN_ORIGIN.getY() + 7.0, TRAIN_ORIGIN.getZ() + 50.5,
+                    2, 0.2, 0.2, 0.3, 0.02);
 
-        // Locomotive smoke, sparks, passing wind dust & ambient crow particles
-        if (world.getTime() % 3 == 0) {
-            world.spawnParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
-                    trainOrigin.getX() + 0.5, trainOrigin.getY() + 6.2, trainOrigin.getZ() + 20.5,
-                    2, 0.3, 0.2, 0.6, 0.03);
-            world.spawnParticles(ParticleTypes.LAVA,
-                    trainOrigin.getX() + 0.5, trainOrigin.getY() + 5.8, trainOrigin.getZ() + 20.0,
-                    1, 0.2, 0.2, 0.5, 0.01);
-            // Passing dust along train windows
-            world.spawnParticles(ParticleTypes.ASH,
-                    trainOrigin.getX() + (RNG.nextBoolean() ? 5.5 : -5.5),
-                    trainOrigin.getY() + 2.2,
-                    trainOrigin.getZ() + RNG.nextInt(32) - 10,
-                    6, 0.5, 1.5, 4.0, 0.02);
-        }
-
-        // Rail clack rhythm sound
-        if (world.getTime() % 30 == 0) {
             for (ServerPlayerEntity p : world.getPlayers()) {
-                p.playSound(SoundEvents.BLOCK_ANVIL_STEP, 0.35f, 0.55f);
+                for (int i = 0; i < 4; i++) {
+                    double side = RNG.nextBoolean() ? (6.0 + RNG.nextDouble() * 8.0) : -(6.0 + RNG.nextDouble() * 8.0);
+                    double pz = p.getZ() + 18.0 + RNG.nextDouble() * 14.0;
+                    double py = TRAIN_ORIGIN.getY() + 0.5 + RNG.nextDouble() * 5.0;
+                    world.spawnParticles(ParticleTypes.ASH, TRAIN_ORIGIN.getX() + side, py, pz, 1, 0, 0, -1.8, 0.4);
+                }
             }
         }
 
-        // 2. Spawn pursuing post-apocalyptic bikes & cars!
-        if (chapterTicks % 240 == 80) {
-            spawnPursuitVehicle(world);
+        // Rhythmic heavy rail-clack ("ту-дук... ту-дук...")
+        if (world.getTime() % 24 == 0 || world.getTime() % 24 == 5) {
+            for (ServerPlayerEntity p : world.getPlayers()) {
+                p.playSound(SoundEvents.BLOCK_ANVIL_STEP, 0.32f, 0.52f);
+            }
         }
 
-        // 3. Random transit events (cabin fire, dark tunnel, rear uncoupling)
+        // Spawn pursuing bikes & cars scaled for co-op player count
+        int maxVehicles = 2 + world.getPlayers().size();
+        if (chapterTicks % 220 == 70) {
+            spawnPursuitVehicle(world, maxVehicles);
+        }
+
+        // Random transit events
         if (activeEvent != RandomEvent.NONE) {
             eventTicks--;
             tickActiveEvent(world);
-            if (eventTicks <= 0) {
-                activeEvent = RandomEvent.NONE;
-            }
-        } else if (chapterTicks > 400 && chapterTicks % 1800 == 0) {
+            if (eventTicks <= 0) activeEvent = RandomEvent.NONE;
+        } else if (chapterTicks > 500 && chapterTicks % 1800 == 0) {
             RandomEvent[] evs = {RandomEvent.CABIN_FIRE, RandomEvent.DARK_TUNNEL, RandomEvent.UNCOUPLING};
             triggerEvent(evs[RNG.nextInt(evs.length)], world);
         }
 
-        // 4. Mini-bosses in Act I Ch2 & Act II Ch5
+        // Mini-bosses in Act I Ch2 & Act II Ch5
         if (!bossSpawned && chapterTicks == currentChapter.durationTicks / 2) {
             if (currentChapter == CampaignChapter.ACT1_BIKER_RUN) {
-                spawnBoss(world, StationBossEntity.BossKind.BIKER_CHIEF, trainOrigin.add(0, 1, -14));
+                spawnBoss(world, StationBossEntity.BossKind.BIKER_CHIEF, TRAIN_ORIGIN.add(0, 2, -42));
                 bossSpawned = true;
             } else if (currentChapter == CampaignChapter.ACT2_RIFT_BRIDGE) {
-                spawnBoss(world, StationBossEntity.BossKind.THE_BUTCHER, trainOrigin.add(0, 1, -14));
+                spawnBoss(world, StationBossEntity.BossKind.THE_BUTCHER, TRAIN_ORIGIN.add(0, 2, -42));
                 bossSpawned = true;
             }
         }
 
-        // 5. Arrive at Rest Stop when chapter ends!
         if (chapterTicks >= currentChapter.durationTicks) {
             enterRestStop(world);
         }
@@ -219,11 +343,9 @@ public class TrainWorldManager {
 
     private static void tickActiveEvent(ServerWorld world) {
         if (activeEvent == RandomEvent.CABIN_FIRE && world.getTime() % 10 == 0) {
-            world.spawnParticles(ParticleTypes.LARGE_SMOKE, trainOrigin.getX(), trainOrigin.getY() + 2.0, trainOrigin.getZ() + 8, 12, 2.2, 1.0, 5.0, 0.02);
+            world.spawnParticles(ParticleTypes.LARGE_SMOKE, TRAIN_ORIGIN.getX(), TRAIN_ORIGIN.getY() + 3.0, TRAIN_ORIGIN.getZ() + 12, 14, 2.5, 1.2, 6.0, 0.02);
             for (ServerPlayerEntity p : world.getPlayers()) {
-                PlayerCombatState st = PlayerCombatState.get(p);
-                // Respirator mask protects against cabin smoke!
-                if (st.activeMask != MaskType.RESPIRATOR) {
+                if (PlayerCombatState.get(p).activeMask != MaskType.RESPIRATOR) {
                     p.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 60, 0, false, false));
                 }
             }
@@ -233,48 +355,44 @@ public class TrainWorldManager {
             }
         } else if (activeEvent == RandomEvent.UNCOUPLING && eventTicks % 100 == 0) {
             for (ServerPlayerEntity p : world.getPlayers()) {
-                p.sendMessage(Text.literal("§c[ТРЕВОГА] §fРейдеры отцепляют хвостовой вагон! Защити платформу!"), true);
+                p.sendMessage(Text.literal("§c[ТРЕВОГА] §fРейдеры отцепляют хвостовую платформу! Отбей хвост поезда!"), true);
             }
         }
     }
 
     private static void enterRestStop(ServerWorld world) {
         atRestStop = true;
-        restTicks = 20 * 180; // 3 min rest stop (or pull throttle lever anytime to leave)
+        restTicks = 20 * 180;
         activeEvent = RandomEvent.NONE;
-        buildStationPlatform(world, trainOrigin);
-        // Patch broken train windows & give rest stop dialogue
+        buildStationPlatform(world, TRAIN_ORIGIN);
         for (ServerPlayerEntity p : world.getPlayers()) {
             p.playSound(SoundEvents.ENTITY_MINECART_RIDING, 1.0f, 0.5f);
             ModPackets.sendDialogue(p, currentChapter.stopDialogue);
             p.sendMessage(Text.literal("§a§l[ОСТАНОВКА] §f" + currentChapter.nextStopName
-                    + ". Отдохни у бочки, поешь, поторгуйся или дёрни рычаг в кабине."), false);
+                    + ". Поезд остановился! Можешь выйти на перрон, поесть и поторговаться."), false);
         }
     }
 
     private static void tickRestStop(ServerWorld world) {
         restTicks--;
-        // Campfire/burning barrel passive heal at rest stop
         if (world.getTime() % 40 == 0) {
             for (ServerPlayerEntity p : world.getPlayers()) {
                 if (p.getHealth() < p.getMaxHealth()) p.heal(1.0f);
             }
         }
-        if (restTicks <= 0) {
-            departFromRestStop(world);
-        }
+        if (restTicks <= 0) departFromRestStop(world);
     }
 
     private static void departFromRestStop(ServerWorld world) {
         atRestStop = false;
-        clearStationPlatform(world, trainOrigin);
-        repairTrainWindows(world, trainOrigin);
+        clearStationPlatform(world, TRAIN_ORIGIN);
+        repairTrainWindows(world, TRAIN_ORIGIN);
         currentChapter = currentChapter.next();
         chapterTicks = 0;
         bossSpawned = false;
 
         if (currentChapter.isFinalStation) {
-            enterFinalStation(world, world.getPlayers().get(0));
+            enterFinalStation(world);
         } else {
             for (ServerPlayerEntity p : world.getPlayers()) {
                 p.playSound(SoundEvents.EVENT_RAID_HORN.value(), 1.2f, 0.7f);
@@ -283,14 +401,14 @@ public class TrainWorldManager {
         }
     }
 
-    private static void enterFinalStation(ServerWorld world, ServerPlayerEntity player) {
+    private static void enterFinalStation(ServerWorld world) {
         bossSpawned = true;
         trainSpeed = 0.0f;
-        buildFinalStationArena(world, trainOrigin);
-        spawnBoss(world, StationBossEntity.BossKind.IRON_WARDEN, trainOrigin.add(11, 1, 2));
+        buildFinalStationArena(world, TRAIN_ORIGIN);
+        spawnBoss(world, StationBossEntity.BossKind.IRON_WARDEN, TRAIN_ORIGIN.add(14, 2, 0));
         for (ServerPlayerEntity p : world.getPlayers()) {
             ModPackets.sendDialogue(p, "boss_intro");
-            p.sendMessage(Text.literal("§4§l[ПОСЛЕДНЯЯ СТАНЦИЯ] §cНадзиратель ждёт тебя на перроне!"), false);
+            p.sendMessage(Text.literal("§4§l[ПОСЛЕДНЯЯ СТАНЦИЯ] §cНадзиратель ждёт вас на перроне!"), false);
         }
     }
 
@@ -298,19 +416,20 @@ public class TrainWorldManager {
         StationBossEntity boss = ModEntities.STATION_BOSS.create(world);
         if (boss == null) return;
         boss.refreshPositionAndAngles(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 90.0f, 0.0f);
-        boss.setupBoss(kind);
+        boss.setupBoss(kind, Math.max(1, world.getPlayers().size()));
         world.spawnEntity(boss);
     }
 
-    public static void spawnPursuitVehicle(ServerWorld world) {
+    public static void spawnPursuitVehicle(ServerWorld world, int maxVehicles) {
         int existing = world.getEntitiesByClass(WastelandVehicleEntity.class,
-                new net.minecraft.util.math.Box(trainOrigin).expand(45), e -> true).size();
-        if (existing >= 3) return;
+                new Box(TRAIN_ORIGIN).expand(80), Entity::isAlive).size();
+        if (existing >= maxVehicles) return;
 
         WastelandVehicleEntity veh = ModEntities.WASTELAND_VEHICLE.create(world);
         if (veh == null) return;
-        double sideX = RNG.nextBoolean() ? 7.0 : -7.0;
-        veh.refreshPositionAndAngles(trainOrigin.getX() + sideX, trainOrigin.getY(), trainOrigin.getZ() - 10 + RNG.nextInt(22), 0, 0);
+        double sideX = RNG.nextBoolean() ? 8.5 : -8.5;
+        double spawnZ = TRAIN_ORIGIN.getZ() - 40 + RNG.nextInt(70);
+        veh.refreshPositionAndAngles(TRAIN_ORIGIN.getX() + sideX, TRAIN_ORIGIN.getY(), spawnZ, 0, 0);
 
         WastelandVehicleEntity.VehicleType[] pool = switch (currentChapter.index) {
             case 1 -> new WastelandVehicleEntity.VehicleType[]{WastelandVehicleEntity.VehicleType.DIRT_BIKE, WastelandVehicleEntity.VehicleType.RUSTY_BUGGY};
@@ -321,179 +440,204 @@ public class TrainWorldManager {
         world.spawnEntity(veh);
     }
 
-    private static void scrollLivingScenery(ServerWorld world) {
-        sceneryOffset = (sceneryOffset + 1) % 16;
-        BlockState poleBlock = switch (currentChapter.index) {
-            case 1, 2 -> Blocks.OAK_FENCE.getDefaultState();
-            case 3, 4, 5 -> Blocks.BASALT.getDefaultState();
-            default -> Blocks.IRON_BARS.getDefaultState();
-        };
-        BlockState groundBlock = switch (currentChapter.index) {
-            case 1, 2 -> Blocks.SANDSTONE.getDefaultState();
-            case 3, 4, 5 -> Blocks.TERRACOTTA.getDefaultState();
-            default -> Blocks.CRACKED_STONE_BRICKS.getDefaultState();
-        };
-
-        // Maintain road/wasteland bed on both sides of the train so vehicles can drive and poles flash past
-        for (int z = -22; z <= 26; z += 4) {
-            for (int side : new int[]{-11, -7, 7, 11}) {
-                BlockPos base = trainOrigin.add(side, -1, z);
-                world.setBlockState(base, groundBlock);
-                if (Math.abs(side) == 11) {
-                    boolean isPole = ((z + sceneryOffset) & 7) == 0;
-                    for (int h = 0; h < 5; h++) {
-                        world.setBlockState(base.up(1 + h), isPole ? poleBlock : Blocks.AIR.getDefaultState());
-                    }
-                    if (isPole) {
-                        world.setBlockState(base.up(6), Blocks.LANTERN.getDefaultState());
-                    } else {
-                        world.setBlockState(base.up(6), Blocks.AIR.getDefaultState());
-                    }
-                }
-            }
-        }
-    }
-
     /**
-     * Builds a detailed 4-car post-apocalyptic train:
-     * z = -22..-10 : Open Cargo Flatbed (ideal for jumping onto pursuing bikes & cars!)
-     * z = -9..4    : Brawler Passenger Car (windows, seats, radio, mirror, supply crates)
-     * z = 5..15    : Armored Workshop Car (walls for slams, burning barrel)
-     * z = 16..24   : Heavy Locomotive with Throttle Lever
+     * MASSIVE 6-CAR POST-APOCALYPTIC ARMORED TRAIN (110 blocks long, 9 blocks wide!)
+     * Ground level = y = origin.y - 1 (y=64), Wheel bogies y=origin.y (65), Deck floor y=origin.y+1 (66), Roof y=origin.y+6 (71)
      */
-    public static void buildPostApocTrain(ServerWorld world, BlockPos origin) {
-        // Clear interior & surrounding air box first
-        for (int x = -14; x <= 14; x++) {
-            for (int y = -1; y <= 8; y++) {
-                for (int z = -26; z <= 28; z++) {
-                    BlockPos p = origin.add(x, y, z);
-                    if (y == -1) {
-                        world.setBlockState(p, (Math.abs(x) <= 2) ? Blocks.GRAVEL.getDefaultState() : Blocks.COARSE_DIRT.getDefaultState());
-                    } else {
-                        world.setBlockState(p, Blocks.AIR.getDefaultState());
+    public static void buildMassiveSixCarTrain(ServerWorld world, BlockPos o) {
+        // Clear space around train & lay gravel/tracks
+        for (int z = -60; z <= 62; z++) {
+            for (int x = -12; x <= 12; x++) {
+                world.setBlockState(o.add(x, -1, z), (Math.abs(x) <= 4) ? Blocks.GRAVEL.getDefaultState() : Blocks.RED_SAND.getDefaultState());
+                for (int y = 0; y <= 9; y++) {
+                    world.setBlockState(o.add(x, y, z), Blocks.AIR.getDefaultState());
+                }
+            }
+            // Steel rails & wooden ties
+            if (z % 2 == 0) {
+                for (int tx = -3; tx <= 3; tx++) world.setBlockState(o.add(tx, 0, z), Blocks.DARK_OAK_SLAB.getDefaultState());
+            }
+            world.setBlockState(o.add(-3, 0, z), Blocks.IRON_BARS.getDefaultState());
+            world.setBlockState(o.add(3, 0, z), Blocks.IRON_BARS.getDefaultState());
+        }
+
+        // Helper wheel bogies underneath cars
+        for (int z = -52; z <= 52; z += 6) {
+            world.setBlockState(o.add(-3, 0, z), Blocks.BLACKSTONE.getDefaultState());
+            world.setBlockState(o.add(3, 0, z), Blocks.BLACKSTONE.getDefaultState());
+        }
+
+        // CAR 1: Tail Armored Flatbed (z = -54..-36) — Best spot for jumping onto bikes & cars!
+        for (int z = -54; z <= -36; z++) {
+            for (int x = -4; x <= 4; x++) {
+                world.setBlockState(o.add(x, 1, z), (Math.abs(x) == 4) ? Blocks.DEEPSLATE_BRICKS.getDefaultState() : Blocks.DARK_OAK_PLANKS.getDefaultState());
+                if (Math.abs(x) == 4 && z % 2 == 0) {
+                    world.setBlockState(o.add(x, 2, z), Blocks.IRON_BARS.getDefaultState());
+                }
+            }
+        }
+        world.setBlockState(o.add(-3, 2, -48), ModBlocks.SUPPLY_CRATE.getDefaultState());
+        world.setBlockState(o.add(3, 2, -42), ModBlocks.SUPPLY_CRATE.getDefaultState());
+        world.setBlockState(o.add(-2, 2, -39), ModBlocks.BURNING_BARREL.getDefaultState());
+
+        // Couplers between all 6 cars
+        for (int cz : new int[]{-35, -15, 5, 25, 41}) {
+            for (int x = -2; x <= 2; x++) {
+                world.setBlockState(o.add(x, 1, cz), Blocks.IRON_BLOCK.getDefaultState());
+            }
+            world.setBlockState(o.add(-2, 2, cz), Blocks.IRON_BARS.getDefaultState());
+            world.setBlockState(o.add(2, 2, cz), Blocks.IRON_BARS.getDefaultState());
+        }
+
+        // CARS 2, 3, 4, 5: Enclosed Heavy Brawler Cars (9 blocks wide, 5 blocks tall interior, climbable roof!)
+        int[][] cars = {{-34, -16}, {-14, 4}, {6, 24}, {26, 40}};
+        for (int idx = 0; idx < cars.length; idx++) {
+            int zStart = cars[idx][0];
+            int zEnd = cars[idx][1];
+            for (int z = zStart; z <= zEnd; z++) {
+                for (int x = -4; x <= 4; x++) {
+                    // Floor & Roof with edge walkways
+                    world.setBlockState(o.add(x, 1, z), (idx == 1) ? Blocks.SPRUCE_PLANKS.getDefaultState() : Blocks.POLISHED_DEEPSLATE.getDefaultState());
+                    world.setBlockState(o.add(x, 6, z), (Math.abs(x) == 4) ? Blocks.POLISHED_BLACKSTONE_SLAB.getDefaultState() : Blocks.DEEPSLATE_TILES.getDefaultState());
+
+                    boolean isEndWall = (z == zStart || z == zEnd);
+                    boolean isDoorway = Math.abs(x) <= 1;
+
+                    if (Math.abs(x) == 4) {
+                        world.setBlockState(o.add(x, 2, z), Blocks.DEEPSLATE_BRICKS.getDefaultState());
+                        boolean isWin = (z > zStart + 1 && z < zEnd - 1 && (z - zStart) % 3 != 0);
+                        world.setBlockState(o.add(x, 3, z), isWin ? Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState() : Blocks.IRON_BLOCK.getDefaultState());
+                        world.setBlockState(o.add(x, 4, z), isWin ? Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState() : Blocks.IRON_BLOCK.getDefaultState());
+                        world.setBlockState(o.add(x, 5, z), Blocks.DEEPSLATE_BRICKS.getDefaultState());
+                    } else if (isEndWall) {
+                        if (!isDoorway) {
+                            for (int y = 2; y <= 5; y++) world.setBlockState(o.add(x, y, z), Blocks.DEEPSLATE_BRICKS.getDefaultState());
+                        } else {
+                            world.setBlockState(o.add(x, 5, z), Blocks.IRON_BLOCK.getDefaultState());
+                        }
                     }
                 }
+                if ((z - zStart) % 5 == 2) {
+                    world.setBlockState(o.add(0, 5, z), Blocks.SOUL_LANTERN.getDefaultState());
+                }
+            }
+            // Roof access ladder on each car
+            for (int y = 2; y <= 6; y++) {
+                world.setBlockState(o.add(3, y, zStart + 1), Blocks.LADDER.getDefaultState());
             }
         }
 
-        // Tracks
-        for (int z = -26; z <= 28; z++) {
-            world.setBlockState(origin.add(-2, 0, z), Blocks.IRON_BLOCK.getDefaultState());
-            world.setBlockState(origin.add(2, 0, z), Blocks.IRON_BLOCK.getDefaultState());
+        // Car 2 (Barracks) props
+        world.setBlockState(o.add(-3, 2, -28), Blocks.RED_WOOL.getDefaultState());
+        world.setBlockState(o.add(-3, 2, -27), Blocks.RED_WOOL.getDefaultState());
+        world.setBlockState(o.add(3, 2, -22), ModBlocks.SUPPLY_CRATE.getDefaultState());
+
+        // Car 3 (Dining/Bar Car — PLAYER SPAWN!)
+        world.setBlockState(o.add(-3, 2, -6), ModBlocks.TRAIN_RADIO.getDefaultState());
+        world.setBlockState(o.add(3, 3, -4), ModBlocks.TRAIN_MIRROR.getDefaultState());
+        world.setBlockState(o.add(-3, 2, 0), ModBlocks.SUPPLY_CRATE.getDefaultState());
+        world.setBlockState(o.add(3, 2, -10), Blocks.DARK_OAK_FENCE.getDefaultState());
+        world.setBlockState(o.add(3, 3, -10), Blocks.DARK_OAK_PRESSURE_PLATE.getDefaultState());
+
+        // Car 4 (Passenger Car) benches & crates
+        for (int z = 9; z <= 21; z += 4) {
+            world.setBlockState(o.add(-3, 2, z), Blocks.DARK_OAK_STAIRS.getDefaultState());
+            world.setBlockState(o.add(3, 2, z), Blocks.DARK_OAK_STAIRS.getDefaultState());
         }
 
-        // Car 1: Open Cargo Flatbed (z = -22..-10)
-        for (int z = -22; z <= -10; z++) {
-            for (int x = -3; x <= 3; x++) {
-                world.setBlockState(origin.add(x, 0, z), Blocks.DARK_OAK_PLANKS.getDefaultState());
-                if (Math.abs(x) == 3 && z % 2 == 0) {
-                    world.setBlockState(origin.add(x, 1, z), Blocks.IRON_BARS.getDefaultState());
+        // Car 5 (Armory/Workshop Car)
+        world.setBlockState(o.add(-3, 2, 32), Blocks.ANVIL.getDefaultState());
+        world.setBlockState(o.add(3, 2, 34), ModBlocks.BURNING_BARREL.getDefaultState());
+        world.setBlockState(o.add(-3, 2, 37), ModBlocks.SUPPLY_CRATE.getDefaultState());
+
+        // CAR 6: COLOSSAL ARMORED LOCOMOTIVE (z = 42..56) + COWCATCHER PLOW
+        for (int z = 42; z <= 56; z++) {
+            for (int x = -4; x <= 4; x++) {
+                world.setBlockState(o.add(x, 1, z), Blocks.NETHERITE_BLOCK.getDefaultState());
+                world.setBlockState(o.add(x, 6, z), Blocks.POLISHED_BLACKSTONE.getDefaultState());
+                if (Math.abs(x) == 4 || z == 56) {
+                    world.setBlockState(o.add(x, 2, z), Blocks.POLISHED_BLACKSTONE_BRICKS.getDefaultState());
+                    boolean windshield = (z == 56 && Math.abs(x) <= 2);
+                    world.setBlockState(o.add(x, 3, z), windshield ? Blocks.GLASS.getDefaultState() : Blocks.BLACKSTONE.getDefaultState());
+                    world.setBlockState(o.add(x, 4, z), windshield ? Blocks.GLASS.getDefaultState() : Blocks.BLACKSTONE.getDefaultState());
+                    world.setBlockState(o.add(x, 5, z), Blocks.POLISHED_BLACKSTONE_BRICKS.getDefaultState());
                 }
             }
         }
-        world.setBlockState(origin.add(-2, 1, -16), ModBlocks.SUPPLY_CRATE.getDefaultState());
-        world.setBlockState(origin.add(2, 1, -13), ModBlocks.SUPPLY_CRATE.getDefaultState());
-
-        // Car 2 & 3: Passenger Brawler Car & Workshop Car (z = -9..15)
-        for (int z = -9; z <= 15; z++) {
-            for (int x = -3; x <= 3; x++) {
-                world.setBlockState(origin.add(x, 0, z), Blocks.POLISHED_DEEPSLATE.getDefaultState());
-                world.setBlockState(origin.add(x, 4, z), Blocks.DEEPSLATE_TILES.getDefaultState());
-                if (Math.abs(x) == 3) {
-                    world.setBlockState(origin.add(x, 1, z), Blocks.IRON_BLOCK.getDefaultState());
-                    boolean isWindow = (z % 3 != 0);
-                    world.setBlockState(origin.add(x, 2, z), isWindow ? Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState() : Blocks.DEEPSLATE_BRICKS.getDefaultState());
-                    world.setBlockState(origin.add(x, 3, z), Blocks.IRON_BLOCK.getDefaultState());
-                }
-            }
-            if (z % 5 == 0) {
-                world.setBlockState(origin.add(0, 3, z), Blocks.SOUL_LANTERN.getDefaultState());
-            }
+        // Giant Cowcatcher Nose & Glowing Headlamps
+        for (int x = -3; x <= 3; x++) {
+            world.setBlockState(o.add(x, 1, 57), Blocks.IRON_BLOCK.getDefaultState());
+            if (Math.abs(x) <= 2) world.setBlockState(o.add(x, 1, 58), Blocks.IRON_BLOCK.getDefaultState());
+            if (Math.abs(x) <= 1) world.setBlockState(o.add(x, 2, 57), Blocks.NETHERITE_BLOCK.getDefaultState());
         }
-
-        // Interactive Train Props: Radio, Mirror, Supply Crates, Burning Barrel
-        world.setBlockState(origin.add(-2, 1, 2), ModBlocks.TRAIN_RADIO.getDefaultState());
-        world.setBlockState(origin.add(2, 2, 4), ModBlocks.TRAIN_MIRROR.getDefaultState());
-        world.setBlockState(origin.add(-2, 1, 10), ModBlocks.SUPPLY_CRATE.getDefaultState());
-        world.setBlockState(origin.add(2, 1, 12), ModBlocks.BURNING_BARREL.getDefaultState());
-
-        // Car 4: Heavy Locomotive (z = 16..24)
-        for (int z = 16; z <= 24; z++) {
-            for (int x = -3; x <= 3; x++) {
-                world.setBlockState(origin.add(x, 0, z), Blocks.NETHERITE_BLOCK.getDefaultState());
-                world.setBlockState(origin.add(x, 4, z), Blocks.BLACKSTONE.getDefaultState());
-                if (Math.abs(x) == 3 || z == 24) {
-                    world.setBlockState(origin.add(x, 1, z), Blocks.BLACKSTONE.getDefaultState());
-                    world.setBlockState(origin.add(x, 2, z), (z == 24 && Math.abs(x) <= 1) ? Blocks.GLASS.getDefaultState() : Blocks.POLISHED_BLACKSTONE_BRICKS.getDefaultState());
-                    world.setBlockState(origin.add(x, 3, z), Blocks.BLACKSTONE.getDefaultState());
-                }
-            }
-        }
-        // Chimney & Throttle Lever
-        world.setBlockState(origin.add(0, 5, 20), Blocks.BLAST_FURNACE.getDefaultState());
-        world.setBlockState(origin.add(0, 1, 22), ModBlocks.TRAIN_THROTTLE.getDefaultState());
+        world.setBlockState(o.add(-3, 3, 57), Blocks.GLOWSTONE.getDefaultState());
+        world.setBlockState(o.add(3, 3, 57), Blocks.GLOWSTONE.getDefaultState());
+        // Giant Smokestack + Throttle Lever in Cab
+        world.setBlockState(o.add(0, 7, 50), Blocks.BLAST_FURNACE.getDefaultState());
+        world.setBlockState(o.add(0, 8, 50), Blocks.IRON_BLOCK.getDefaultState());
+        world.setBlockState(o.add(0, 2, 54), ModBlocks.TRAIN_THROTTLE.getDefaultState());
     }
 
-    private static void repairTrainWindows(ServerWorld world, BlockPos origin) {
-        for (int z = -9; z <= 15; z++) {
-            if (z % 3 != 0) {
-                world.setBlockState(origin.add(-3, 2, z), Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState());
-                world.setBlockState(origin.add(3, 2, z), Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState());
+    private static void repairTrainWindows(ServerWorld world, BlockPos o) {
+        int[][] cars = {{-34, -16}, {-14, 4}, {6, 24}, {26, 40}};
+        for (int[] c : cars) {
+            for (int z = c[0] + 2; z < c[1] - 1; z++) {
+                if ((z - c[0]) % 3 != 0) {
+                    world.setBlockState(o.add(-4, 3, z), Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState());
+                    world.setBlockState(o.add(-4, 4, z), Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState());
+                    world.setBlockState(o.add(4, 3, z), Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState());
+                    world.setBlockState(o.add(4, 4, z), Blocks.GRAY_STAINED_GLASS_PANE.getDefaultState());
+                }
             }
         }
     }
 
-    private static void buildStationPlatform(ServerWorld world, BlockPos origin) {
-        for (int x = 5; x <= 12; x++) {
-            for (int z = -12; z <= 14; z++) {
-                world.setBlockState(origin.add(x, 0, z), Blocks.STONE_BRICKS.getDefaultState());
-                if (x == 12 && z % 4 == 0) {
-                    for (int h = 1; h <= 4; h++) world.setBlockState(origin.add(x, h, z), Blocks.DARK_OAK_FENCE.getDefaultState());
+    private static void buildStationPlatform(ServerWorld world, BlockPos o) {
+        for (int x = 6; x <= 15; x++) {
+            for (int z = -18; z <= 18; z++) {
+                world.setBlockState(o.add(x, 1, z), Blocks.STONE_BRICKS.getDefaultState());
+                if (x == 15 && z % 5 == 0) {
+                    for (int h = 2; h <= 6; h++) world.setBlockState(o.add(x, h, z), Blocks.DARK_OAK_FENCE.getDefaultState());
                 }
-                if (x >= 7) {
-                    world.setBlockState(origin.add(x, 5, z), Blocks.SMOOTH_STONE_SLAB.getDefaultState());
-                }
+                if (x >= 9) world.setBlockState(o.add(x, 6, z), Blocks.SMOOTH_STONE_SLAB.getDefaultState());
             }
         }
-        world.setBlockState(origin.add(8, 1, 0), ModBlocks.BURNING_BARREL.getDefaultState());
-        world.setBlockState(origin.add(9, 1, 4), ModBlocks.SUPPLY_CRATE.getDefaultState());
-        world.setBlockState(origin.add(9, 1, -4), ModBlocks.SUPPLY_CRATE.getDefaultState());
+        world.setBlockState(o.add(10, 2, 0), ModBlocks.BURNING_BARREL.getDefaultState());
+        world.setBlockState(o.add(11, 2, 6), ModBlocks.SUPPLY_CRATE.getDefaultState());
+        world.setBlockState(o.add(11, 2, -6), ModBlocks.SUPPLY_CRATE.getDefaultState());
 
-        // Spawn Masked Trader NPC on platform
         StoryNpcEntity trader = ModEntities.STORY_NPC.create(world);
         if (trader != null) {
-            trader.refreshPositionAndAngles(origin.getX() + 9.5, origin.getY() + 1.0, origin.getZ() + 0.5, 90.0f, 0.0f);
+            trader.refreshPositionAndAngles(o.getX() + 11.5, o.getY() + 2.0, o.getZ() + 0.5, 90.0f, 0.0f);
             trader.configure(StoryNpcEntity.NpcRole.TRADER);
             world.spawnEntity(trader);
         }
     }
 
-    private static void clearStationPlatform(ServerWorld world, BlockPos origin) {
-        for (int x = 5; x <= 14; x++) {
-            for (int y = 0; y <= 6; y++) {
-                for (int z = -14; z <= 16; z++) {
-                    world.setBlockState(origin.add(x, y, z), Blocks.AIR.getDefaultState());
+    private static void clearStationPlatform(ServerWorld world, BlockPos o) {
+        for (int x = 6; x <= 28; x++) {
+            for (int y = 0; y <= 7; y++) {
+                for (int z = -24; z <= 24; z++) {
+                    world.setBlockState(o.add(x, y, z), Blocks.AIR.getDefaultState());
                 }
             }
         }
     }
 
-    private static void buildFinalStationArena(ServerWorld world, BlockPos origin) {
-        for (int x = 5; x <= 24; x++) {
-            for (int z = -16; z <= 18; z++) {
-                world.setBlockState(origin.add(x, 0, z), Blocks.POLISHED_BLACKSTONE_BRICKS.getDefaultState());
-                if (x == 24 || z == -16 || z == 18) {
-                    for (int h = 1; h <= 5; h++) {
-                        world.setBlockState(origin.add(x, h, z), Blocks.CRACKED_STONE_BRICKS.getDefaultState());
-                    }
+    private static void buildFinalStationArena(ServerWorld world, BlockPos o) {
+        for (int x = 6; x <= 28; x++) {
+            for (int z = -22; z <= 22; z++) {
+                world.setBlockState(o.add(x, 1, z), Blocks.POLISHED_BLACKSTONE_BRICKS.getDefaultState());
+                if (x == 28 || z == -22 || z == 22) {
+                    for (int h = 2; h <= 7; h++) world.setBlockState(o.add(x, h, z), Blocks.CRACKED_STONE_BRICKS.getDefaultState());
                 }
             }
         }
-        world.setBlockState(origin.add(10, 1, -10), ModBlocks.BURNING_BARREL.getDefaultState());
-        world.setBlockState(origin.add(10, 1, 10), ModBlocks.BURNING_BARREL.getDefaultState());
-        world.setBlockState(origin.add(18, 1, -10), ModBlocks.BURNING_BARREL.getDefaultState());
-        world.setBlockState(origin.add(18, 1, 10), ModBlocks.BURNING_BARREL.getDefaultState());
-        world.setBlockState(origin.add(14, 1, -6), ModBlocks.SUPPLY_CRATE.getDefaultState());
-        world.setBlockState(origin.add(14, 1, 6), ModBlocks.SUPPLY_CRATE.getDefaultState());
+        world.setBlockState(o.add(12, 2, -12), ModBlocks.BURNING_BARREL.getDefaultState());
+        world.setBlockState(o.add(12, 2, 12), ModBlocks.BURNING_BARREL.getDefaultState());
+        world.setBlockState(o.add(22, 2, -12), ModBlocks.BURNING_BARREL.getDefaultState());
+        world.setBlockState(o.add(22, 2, 12), ModBlocks.BURNING_BARREL.getDefaultState());
+        world.setBlockState(o.add(16, 2, -7), ModBlocks.SUPPLY_CRATE.getDefaultState());
+        world.setBlockState(o.add(16, 2, 7), ModBlocks.SUPPLY_CRATE.getDefaultState());
     }
 }

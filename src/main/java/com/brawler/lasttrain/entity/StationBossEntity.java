@@ -21,9 +21,9 @@ import net.minecraft.world.World;
 
 public class StationBossEntity extends RaiderEntity {
     public enum BossKind {
-        BIKER_CHIEF("Главарь байкеров", 140.0, BossBar.Color.YELLOW),
-        THE_BUTCHER("Мясник", 200.0, BossBar.Color.RED),
-        IRON_WARDEN("Надзиратель Последней Станции", 320.0, BossBar.Color.PURPLE);
+        BIKER_CHIEF("Главарь байкеров", 160.0, BossBar.Color.YELLOW),
+        THE_BUTCHER("Мясник", 220.0, BossBar.Color.RED),
+        IRON_WARDEN("Надзиратель Последней Станции", 340.0, BossBar.Color.PURPLE);
 
         public final String ruName;
         public final double maxHp;
@@ -47,7 +47,7 @@ public class StationBossEntity extends RaiderEntity {
 
     public static DefaultAttributeContainer.Builder createBossAttributes() {
         return RaiderEntity.createRaiderAttributes()
-                .add(EntityAttributes.GENERIC_MAX_HEALTH, 280.0)
+                .add(EntityAttributes.GENERIC_MAX_HEALTH, 300.0)
                 .add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 9.5)
                 .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.55)
                 .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.31);
@@ -60,20 +60,17 @@ public class StationBossEntity extends RaiderEntity {
         this.dataTracker.startTracking(PHASE, 1);
     }
 
-    public void setupBoss(BossKind kind) {
+    public void setupBoss(BossKind kind, int playerCount) {
         this.dataTracker.set(BOSS_KIND, kind.ordinal());
         this.setCustomName(Text.literal(kind.ruName));
         this.bossBar.setName(Text.literal(kind.ruName));
         this.bossBar.setColor(kind.color);
+        double scaledHp = kind.maxHp * (1.0 + Math.max(0, playerCount - 1) * 0.55);
         if (this.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH) != null) {
-            this.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH).setBaseValue(kind.maxHp);
-            this.setHealth((float) kind.maxHp);
+            this.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH).setBaseValue(scaledHp);
+            this.setHealth((float) scaledHp);
         }
-        if (kind == BossKind.BIKER_CHIEF) {
-            this.equipStack(EquipmentSlot.MAINHAND, new ItemStack(ModItems.SPIKED_BAT));
-        } else {
-            this.equipStack(EquipmentSlot.MAINHAND, new ItemStack(ModItems.SCRAP_MAUL));
-        }
+        this.equipStack(EquipmentSlot.MAINHAND, new ItemStack(kind == BossKind.BIKER_CHIEF ? ModItems.SPIKED_BAT : ModItems.SCRAP_MAUL));
     }
 
     public BossKind getBossKind() {
@@ -91,7 +88,6 @@ public class StationBossEntity extends RaiderEntity {
         super.tick();
         if (!this.getWorld().isClient) {
             this.bossBar.setPercent(this.getHealth() / this.getMaxHealth());
-            // Phase 2 transition at 50% HP: drops weapon and fights pure bare-knuckle!
             if (getPhase() == 1 && this.getHealth() <= this.getMaxHealth() * 0.5f) {
                 this.dataTracker.set(PHASE, 2);
                 this.equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);

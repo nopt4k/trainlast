@@ -34,9 +34,9 @@ public class MaskItem extends Item {
                 state.activeMask = maskType;
                 state.maskDurability = maskType.maxDurability;
                 state.maskDamageStage = 0;
-                sp.sendMessage(Text.literal("§c[МАСКА] §fОсматриваешь и надеваешь: §e" + maskType.ruName), true);
+                sp.sendMessage(Text.literal("§c[3D МАСКА] §fОсматриваешь и надеваешь: §e" + maskType.ruName), true);
             }
-            sp.playSound(SoundEvents.ITEM_ARMOR_EQUIP_LEATHER, 1.0f, 0.75f);
+            sp.playSound(SoundEvents.ITEM_ARMOR_EQUIP_LEATHER, 1.0f, 0.72f);
             ModPackets.syncPlayerState(sp, true);
         }
         return TypedActionResult.success(stack, world.isClient);
