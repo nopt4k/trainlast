@@ -37,7 +37,7 @@ public class CampaignHudOverlay {
         int adrW = (int) (122 * (ClientState.adrenaline / 100.0f));
         ctx.fill(bx + 5, by + 13, bx + 5 + adrW, by + 17, ClientState.isBeastMode() ? 0xFFFF0055 : 0xFFFF8800);
 
-        String hint = "[ЛКМ] Кулаки  [G] Захват  [F] Добивание  [R] 3D Маска  [V] Прыжок на байк";
+        String hint = "[ЛКМ] Кулаки  [G] Захват  [F] Добить лежачего  [R] 3D Маска  [V] Захват байка";
         int hw = client.textRenderer.getWidth(hint);
         ctx.fill(sw - hw - 14, sh - 20, sw - 6, sh - 6, 0xA00A0A0E);
         ctx.drawTextWithShadow(client.textRenderer, hint, sw - hw - 10, sh - 16, 0xFFDDDDDD);

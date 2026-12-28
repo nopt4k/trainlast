@@ -10,9 +10,7 @@ import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
 
 public class MedBandageItem extends Item {
-    public MedBandageItem(Settings settings) {
-        super(settings);
-    }
+    public MedBandageItem(Settings settings) { super(settings); }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {

@@ -39,6 +39,7 @@ public class ModItems {
     public static final Item MED_BANDAGE = reg("med_bandage", new MedBandageItem(new FabricItemSettings().maxCount(16)));
     public static final Item RAIDER_TOKEN = reg("raider_token", new Item(new FabricItemSettings()));
 
+    // Enemy visual weapons (raiders hold them, NEVER drop them!)
     public static final Item JAGGED_MACHETE = reg("jagged_machete", new Item(new FabricItemSettings().maxCount(1)));
     public static final Item SPIKED_BAT = reg("spiked_bat", new Item(new FabricItemSettings().maxCount(1)));
     public static final Item SPIKED_KNUCKLES = reg("spiked_knuckles", new Item(new FabricItemSettings().maxCount(1)));
@@ -59,8 +60,6 @@ public class ModItems {
                         entries.add(DIRTY_BANDAGES); entries.add(LEATHER_PADS); entries.add(CHAIN_WRAPS); entries.add(TACTICAL_WRAPS);
                         entries.add(CANNED_STEW); entries.add(CHARRED_SKEWER); entries.add(RUSTY_CANTEEN);
                         entries.add(ENERGY_DRINK); entries.add(MED_BANDAGE); entries.add(RAIDER_TOKEN);
-                        entries.add(JAGGED_MACHETE); entries.add(SPIKED_BAT); entries.add(SPIKED_KNUCKLES);
-                        entries.add(SAWED_OFF_SHOTGUN); entries.add(NAGANT_REVOLVER); entries.add(SCRAP_MAUL); entries.add(RIOT_BATON);
                         entries.add(ModBlocks.TRAIN_RADIO); entries.add(ModBlocks.TRAIN_MIRROR);
                         entries.add(ModBlocks.TRAIN_THROTTLE); entries.add(ModBlocks.SUPPLY_CRATE); entries.add(ModBlocks.BURNING_BARREL);
                     })

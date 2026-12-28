@@ -16,6 +16,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.network.PacketByteBuf;
 import org.lwjgl.glfw.GLFW;
 
 public class LastTrainClient implements ClientModInitializer {
@@ -24,6 +25,9 @@ public class LastTrainClient implements ClientModInitializer {
     private static KeyBinding keyMask;
     private static KeyBinding keyHijackLeap;
     private static KeyBinding keyDialogueNext;
+
+    private static boolean prevA = false;
+    private static boolean prevD = false;
 
     @Override
     public void onInitializeClient() {
@@ -38,13 +42,12 @@ public class LastTrainClient implements ClientModInitializer {
         keyHijackLeap = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lasttrain.hijack", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "category.lasttrain"));
         keyDialogueNext = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.lasttrain.dialogue", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_H, "category.lasttrain"));
 
-        // High-speed 60-144 FPS passing world scenery renderer!
         WorldRenderEvents.AFTER_ENTITIES.register(TrainSpeedSceneryRenderer::render);
 
-        // HUD Overlays
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
             MaskHudOverlay.render(drawContext, tickDelta);
             CampaignHudOverlay.render(drawContext, tickDelta);
+            HijackMiniGameHud.render(drawContext, tickDelta);
             HotlineDialogueHud.render(drawContext, tickDelta);
         });
 
@@ -54,6 +57,29 @@ public class LastTrainClient implements ClientModInitializer {
             HotlineDialogueHud.tick();
 
             if (client.player == null) return;
+
+            // Detect A / D taps (and rapid presses) during Vehicle Hijack Phase 1 Balance Mini-Game!
+            if (ClientState.hijackActive && ClientState.hijackPhase == 1 && client.currentScreen == null) {
+                long win = client.getWindow().getHandle();
+                boolean curA = GLFW.glfwGetKey(win, GLFW.GLFW_KEY_A) == GLFW.GLFW_PRESS;
+                boolean curD = GLFW.glfwGetKey(win, GLFW.GLFW_KEY_D) == GLFW.GLFW_PRESS;
+                if (curA && !prevA) {
+                    PacketByteBuf b = PacketByteBufs.create();
+                    b.writeInt(0);
+                    ClientPlayNetworking.send(ModPackets.C2S_HIJACK_INPUT, b);
+                }
+                if (curD && !prevD) {
+                    PacketByteBuf b = PacketByteBufs.create();
+                    b.writeInt(1);
+                    ClientPlayNetworking.send(ModPackets.C2S_HIJACK_INPUT, b);
+                }
+                prevA = curA;
+                prevD = curD;
+            } else {
+                prevA = false;
+                prevD = false;
+            }
+
             while (keyGrapple.wasPressed()) ClientPlayNetworking.send(ModPackets.C2S_GRAPPLE, PacketByteBufs.empty());
             while (keyFinisher.wasPressed()) ClientPlayNetworking.send(ModPackets.C2S_FINISHER, PacketByteBufs.empty());
             while (keyMask.wasPressed()) ClientPlayNetworking.send(ModPackets.C2S_MASK_TOGGLE, PacketByteBufs.empty());
@@ -108,6 +134,25 @@ public class LastTrainClient implements ClientModInitializer {
                 ClientState.activeEvent = event;
                 ClientState.atStation = atStation;
                 ClientState.actNumber = actNumber;
+            });
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModPackets.S2C_HIJACK_QTE, (client, handler, buf, sender) -> {
+            boolean active = buf.readBoolean();
+            int phase = buf.readInt();
+            float balPos = buf.readFloat();
+            float prog = buf.readFloat();
+            int hits = buf.readInt();
+            int needed = buf.readInt();
+            boolean isBike = buf.readBoolean();
+            client.execute(() -> {
+                ClientState.hijackActive = active;
+                ClientState.hijackPhase = phase;
+                ClientState.hijackBalancePos = balPos;
+                ClientState.hijackProgress = prog;
+                ClientState.hijackSmashHits = hits;
+                ClientState.hijackSmashNeeded = needed;
+                ClientState.hijackIsBike = isBike;
             });
         });
     }

@@ -1,6 +1,7 @@
 package com.brawler.lasttrain.entity;
 
 import com.brawler.lasttrain.registry.ModEntities;
+import com.brawler.lasttrain.world.TrainWorldManager;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.attribute.DefaultAttributeContainer;
 import net.minecraft.entity.attribute.EntityAttributes;
@@ -15,6 +16,7 @@ import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -27,12 +29,12 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity {
     public enum VehicleType {
-        DIRT_BIKE("dirt_bike", "Кроссовый байк «Скат»", true, 42.0),
-        SIDECAR_CHOPPER("sidecar_chopper", "Чоппер с коляской", true, 58.0),
-        HEAVY_TRIKE("heavy_trike", "Тяжёлый трайк", true, 78.0),
-        RUSTY_BUGGY("rusty_buggy", "Ржавый багги", false, 72.0),
-        INTERCEPTOR_CAR("interceptor_car", "Маслкар-перехватчик", false, 92.0),
-        ARMORED_PICKUP("armored_pickup", "Бронированный пикап", false, 115.0);
+        DIRT_BIKE("dirt_bike", "Кроссовый байк «Скат»", true, 48.0),
+        SIDECAR_CHOPPER("sidecar_chopper", "Чоппер с коляской", true, 65.0),
+        HEAVY_TRIKE("heavy_trike", "Тяжёлый трайк", true, 85.0),
+        RUSTY_BUGGY("rusty_buggy", "Ржавый багги", false, 80.0),
+        INTERCEPTOR_CAR("interceptor_car", "Маслкар-перехватчик", false, 100.0),
+        ARMORED_PICKUP("armored_pickup", "Бронированный пикап", false, 125.0);
 
         public final String id;
         public final String ruName;
@@ -60,22 +62,23 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
     private static final TrackedData<Integer> VEHICLE_TYPE = DataTracker.registerData(WastelandVehicleEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Boolean> CRASHING = DataTracker.registerData(WastelandVehicleEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<Float> WHEEL_SPIN = DataTracker.registerData(WastelandVehicleEntity.class, TrackedDataHandlerRegistry.FLOAT);
+    private static final TrackedData<Boolean> BEING_HIJACKED = DataTracker.registerData(WastelandVehicleEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int crashTicks = 0;
-    private int boardCooldown = 95;
+    private int boardCooldown = 105;
     private double targetZOffset = 0.0;
 
     public WastelandVehicleEntity(EntityType<? extends PathAwareEntity> type, World world) {
         super(type, world);
-        this.targetZOffset = (this.random.nextDouble() - 0.5) * 24.0;
+        this.targetZOffset = (this.random.nextDouble() - 0.5) * 20.0;
     }
 
     public static DefaultAttributeContainer.Builder createVehicleAttributes() {
         return MobEntity.createMobAttributes()
-                .add(EntityAttributes.GENERIC_MAX_HEALTH, 70.0)
+                .add(EntityAttributes.GENERIC_MAX_HEALTH, 85.0)
                 .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.35)
-                .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.90);
+                .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.95);
     }
 
     @Override
@@ -84,6 +87,7 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
         this.dataTracker.startTracking(VEHICLE_TYPE, 0);
         this.dataTracker.startTracking(CRASHING, false);
         this.dataTracker.startTracking(WHEEL_SPIN, 0.0f);
+        this.dataTracker.startTracking(BEING_HIJACKED, false);
     }
 
     public void configure(VehicleType vt) {
@@ -98,16 +102,19 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
     public VehicleType getVehicleType() { return VehicleType.fromOrdinal(this.dataTracker.get(VEHICLE_TYPE)); }
     public boolean isCrashing() { return this.dataTracker.get(CRASHING); }
     public float getWheelSpin() { return this.dataTracker.get(WHEEL_SPIN); }
+    public boolean isBeingHijacked() { return this.dataTracker.get(BEING_HIJACKED); }
+    public void setBeingHijacked(boolean val) { this.dataTracker.set(BEING_HIJACKED, val); }
 
     public void triggerHijackCrash(PlayerEntity hijacker) {
         if (isCrashing()) return;
+        this.dataTracker.set(BEING_HIJACKED, false);
         this.dataTracker.set(CRASHING, true);
         this.crashTicks = 34;
         if (!this.getWorld().isClient && this.getWorld() instanceof ServerWorld sw) {
             this.playSound(SoundEvents.ENTITY_IRON_GOLEM_DAMAGE, 1.3f, 0.6f);
-            sw.spawnParticles(ParticleTypes.FLAME, getX(), getY() + 1.0, getZ(), 20, 0.5, 0.4, 0.5, 0.08);
-            sw.spawnParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.2, getZ(), 16, 0.6, 0.4, 0.6, 0.05);
-            this.setVelocity(new Vec3d((getX() >= 0 ? 0.55 : -0.55), 0.35, -1.15));
+            sw.spawnParticles(ParticleTypes.FLAME, getX(), getY() + 1.2, getZ(), 24, 0.6, 0.5, 0.6, 0.09);
+            sw.spawnParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.5, getZ(), 18, 0.7, 0.5, 0.7, 0.06);
+            this.setVelocity(new Vec3d((getX() >= 0 ? 0.60 : -0.60), 0.38, -1.25));
             this.velocityModified = true;
         }
     }
@@ -116,42 +123,50 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
     public void tick() {
         super.tick();
         if (!this.getWorld().isClient) {
-            this.dataTracker.set(WHEEL_SPIN, (getWheelSpin() + 34.0f) % 360.0f);
+            this.dataTracker.set(WHEEL_SPIN, (getWheelSpin() + 36.0f) % 360.0f);
 
             if (isCrashing()) {
                 crashTicks--;
                 if (this.getWorld() instanceof ServerWorld sw) {
-                    sw.spawnParticles(ParticleTypes.FLAME, getX(), getY() + 0.8, getZ(), 6, 0.3, 0.3, 0.3, 0.05);
-                    sw.spawnParticles(ParticleTypes.SMOKE, getX(), getY() + 1.0, getZ(), 6, 0.3, 0.3, 0.3, 0.04);
+                    sw.spawnParticles(ParticleTypes.FLAME, getX(), getY() + 1.0, getZ(), 6, 0.35, 0.35, 0.35, 0.05);
+                    sw.spawnParticles(ParticleTypes.SMOKE, getX(), getY() + 1.2, getZ(), 6, 0.35, 0.35, 0.35, 0.04);
                 }
                 if (crashTicks <= 0) {
-                    this.playSound(SoundEvents.ENTITY_GENERIC_EXPLODE, 1.2f, 0.9f);
+                    this.playSound(SoundEvents.ENTITY_GENERIC_EXPLODE, 1.3f, 0.85f);
                     if (this.getWorld() instanceof ServerWorld sw) {
-                        sw.spawnParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 0.8, getZ(), 1, 0, 0, 0, 0);
+                        sw.spawnParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1.0, getZ(), 1, 0, 0, 0, 0);
                     }
                     this.discard();
                 }
                 return;
             }
 
-            PlayerEntity nearest = this.getWorld().getClosestPlayer(this, 64.0);
+            PlayerEntity nearest = this.getWorld().getClosestPlayer(this, 68.0);
             if (nearest != null) {
-                double desiredZ = nearest.getZ() + targetZOffset;
+                // Clamp Z strictly alongside the train (-46..+44) so vehicles NEVER drift onto the rails in front/back!
+                double minZ = TrainWorldManager.TRAIN_ORIGIN.getZ() - 46.0;
+                double maxZ = TrainWorldManager.TRAIN_ORIGIN.getZ() + 44.0;
+                double desiredZ = MathHelper.clamp(nearest.getZ() + targetZOffset, minZ, maxZ);
                 double dz = desiredZ - this.getZ();
                 double vz = Math.max(-0.28, Math.min(0.28, dz * 0.09));
-                // Keep driving lane clear at x = +-8.5 alongside the 9-wide train!
-                double laneX = (this.getX() >= 0) ? 8.5 : -8.5;
-                double vx = Math.max(-0.18, Math.min(0.18, (laneX - this.getX()) * 0.1));
+
+                double laneX = (this.getX() >= 0) ? 9.5 : -9.5;
+                // Swerve slightly when being hijacked!
+                if (isBeingHijacked()) {
+                    laneX += Math.sin(this.age * 0.45) * 1.15;
+                }
+                double vx = Math.max(-0.22, Math.min(0.22, (laneX - this.getX()) * 0.14));
                 this.setVelocity(vx, this.getVelocity().y, vz);
                 this.setYaw(0.0f);
                 this.bodyYaw = 0.0f;
 
                 if (this.age % 3 == 0 && this.getWorld() instanceof ServerWorld sw) {
-                    sw.spawnParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY() + 0.5, getZ() - 1.5, 1, 0.08, 0.08, 0.1, 0.01);
+                    sw.spawnParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY() + 0.7, getZ() - 2.0, 1, 0.1, 0.1, 0.12, 0.01);
                 }
 
-                if (--boardCooldown <= 0 && this.distanceTo(nearest) < 22.0) {
-                    boardCooldown = 135 + this.random.nextInt(80);
+                // Launch raiders strictly onto the train deck (not onto the empty tracks!)
+                if (!isBeingHijacked() && --boardCooldown <= 0 && this.distanceTo(nearest) < 26.0) {
+                    boardCooldown = 145 + this.random.nextInt(80);
                     launchRaiderOntoTrain(nearest);
                 }
             }
@@ -162,14 +177,24 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
         if (!(this.getWorld() instanceof ServerWorld sw)) return;
         RaiderEntity raider = ModEntities.RAIDER.create(sw);
         if (raider == null) return;
-        raider.refreshPositionAndAngles(this.getX(), this.getY() + 1.8, this.getZ(), 0, 0);
+
+        // Place right onto the train deck/roof near player's Z (strictly within train bounds!)
+        double minZ = TrainWorldManager.TRAIN_ORIGIN.getZ() - 48.0;
+        double maxZ = TrainWorldManager.TRAIN_ORIGIN.getZ() + 38.0;
+        double landZ = MathHelper.clamp(target.getZ() + (this.random.nextDouble() - 0.5) * 8.0, minZ, maxZ);
+        boolean isFlatbed = landZ <= TrainWorldManager.TRAIN_ORIGIN.getZ() - 36.0;
+        double landY = TrainWorldManager.TRAIN_ORIGIN.getY() + (isFlatbed ? 2.4 : 7.3); // Open flatbed OR car roof!
+
+        raider.refreshPositionAndAngles(this.getX(), this.getY() + 2.2, this.getZ(), 0, 0);
         RaiderClass[] pool = getVehicleType().isBike
                 ? new RaiderClass[]{RaiderClass.SCOUT, RaiderClass.KNUCKLER, RaiderClass.GUNNER_SHOTGUN}
                 : new RaiderClass[]{RaiderClass.BRUTE, RaiderClass.HEAVY_TROOPER, RaiderClass.GUNNER_NAGANT, RaiderClass.PYRO_MANIAC};
         raider.configureClass(pool[this.random.nextInt(pool.length)]);
-        Vec3d targetDeck = new Vec3d(0.0, target.getY() + 1.2, target.getZ());
-        Vec3d leap = targetDeck.subtract(this.getPos()).normalize().multiply(0.75).add(0, 0.72, 0);
-        raider.setVelocity(leap);
+
+        // Crisp arc straight onto the deck/roof so they never fall short onto the rails
+        Vec3d aim = new Vec3d(TrainWorldManager.TRAIN_ORIGIN.getX(), landY, landZ);
+        Vec3d delta = aim.subtract(this.getPos());
+        raider.setVelocity(delta.x * 0.13, 0.85, delta.z * 0.08);
         sw.spawnEntity(raider);
         this.playSound(SoundEvents.ENTITY_GOAT_LONG_JUMP, 1.0f, 0.8f);
     }

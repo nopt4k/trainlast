@@ -16,16 +16,14 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 /**
- * Reworked v2 First-Person 3D Anatomical Brawler Hands & Sculpted 3D Masks:
- * - Multi-part sculpted forearms, sleeve cuffs, taped wrists, angled palms,
- *   4 individual curled fingers with knuckle ridge, tucked thumb, and 3D chain/leather details!
- * - Smooth cubic ease-in-out boxing combos (wind-up -> explosive snap -> recoil)
- * - 7 unique multi-part 3D Masks held by BOTH hands during real inspection & pull-on animation!
+ * v3 First-Person 3D Anatomical Hands & Ultra-Detailed 3D Masks:
+ * - During 3D Mask inspection/equip, camera FOV zooms out (+19 deg) AND mask is held cleanly
+ *   at distance (-0.86f) with scaled-down hands gripping ONLY the bottom/outer straps so the
+ *   entire detailed 3D mask is unobstructed in center frame!
  */
 public class FirstPersonFistsRenderer {
 
     private static float smoothPunchCurve(float norm) {
-        // 0.0..0.18: quick wind-up (-0.22), 0.18..0.46: explosive extension (+1.0), 0.46..1.0: smooth cubic return
         if (norm < 0.18f) {
             float p = norm / 0.18f;
             return -0.22f * (float) Math.sin(p * Math.PI * 0.5);
@@ -43,13 +41,12 @@ public class FirstPersonFistsRenderer {
     public static void renderBothFists(AbstractClientPlayerEntity player, float tickDelta,
                                        MatrixStack matrices, VertexConsumerProvider consumers, int light) {
         float t = (player.age + tickDelta) * 0.12f;
-        float bobX = (float) Math.sin(t) * 0.014f;
-        float bobY = (float) Math.cos(t * 2.0f) * 0.018f;
+        float bobX = (float) Math.sin(t) * 0.013f;
+        float bobY = (float) Math.cos(t * 2.0f) * 0.016f;
 
         Identifier fistTex = new Identifier(LastTrainMod.MOD_ID,
                 "textures/entity/fists_" + ClientState.fistWrap.id + (ClientState.knuckleBlood > 0.30f ? "_blood" : "") + ".png");
 
-        // 3D Mask Inspection & Pull-Over-Face with BOTH anatomical hands gripping the mask!
         if (ClientState.maskAnimTicks > 0) {
             renderMaskInspectAndEquip(tickDelta, matrices, consumers, fistTex, light);
             return;
@@ -66,24 +63,24 @@ public class FirstPersonFistsRenderer {
         boolean uppercut = (ClientState.comboIndex == 3);
         boolean chains = (ClientState.fistWrap == FistWrapType.CHAIN_WRAPS);
 
-        // LEFT HAND (Boxing guard left foreground)
+        // LEFT HAND
         matrices.push();
         float lFwd = leftPunch ? punchVal * 0.62f : -Math.max(0.0f, punchVal) * 0.09f;
         float lUp = leftPunch ? punchVal * (hook ? 0.14f : 0.08f) : 0.0f;
         float lAcross = (leftPunch && hook) ? punchVal * 0.36f : (leftPunch ? punchVal * 0.14f : 0.0f);
-        matrices.translate(-0.42f + bobX + lAcross, -0.35f + bobY + lUp, -0.66f - lFwd);
+        matrices.translate(-0.43f + bobX + lAcross, -0.36f + bobY + lUp, -0.68f - lFwd);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(26.0f - (leftPunch ? punchVal * 34.0f : 0.0f)));
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-18.0f + (leftPunch ? punchVal * 26.0f : 0.0f)));
         matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-20.0f + (leftPunch && hook ? punchVal * 52.0f : 0.0f)));
         drawAnatomicalArmAndFist(matrices, consumers, fistTex, light, true, chains);
         matrices.pop();
 
-        // RIGHT HAND (Boxing guard right foreground)
+        // RIGHT HAND
         matrices.push();
         float rFwd = !leftPunch ? punchVal * (uppercut ? 0.52f : 0.66f) : -Math.max(0.0f, punchVal) * 0.09f;
         float rUp = !leftPunch ? punchVal * (uppercut ? 0.44f : 0.12f) : 0.0f;
         float rAcross = !leftPunch ? -punchVal * (uppercut ? 0.22f : 0.26f) : 0.0f;
-        matrices.translate(0.44f - bobX + rAcross, -0.34f - bobY + rUp, -0.64f - rFwd);
+        matrices.translate(0.45f - bobX + rAcross, -0.35f - bobY + rUp, -0.66f - rFwd);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-28.0f + (!leftPunch ? punchVal * 36.0f : 0.0f)));
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-16.0f + (!leftPunch ? punchVal * (uppercut ? 62.0f : 28.0f) : 0.0f)));
         matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(22.0f - (!leftPunch ? punchVal * 28.0f : 0.0f)));
@@ -91,41 +88,24 @@ public class FirstPersonFistsRenderer {
         matrices.pop();
     }
 
-    /**
-     * Multi-part sculpted anatomical hand & forearm (UV-mapped cleanly to 128x128 shaded fist texture):
-     * - Sleeve cuff + muscular tapered forearm
-     * - Taped wrist joint
-     * - Broad metacarpal palm
-     * - 4 individually segmented curled fingers with protruding knuckles
-     * - Angled thumb tucked over index/middle fingers
-     * - Optional 3D wrapped metal chain links on knuckles!
-     */
     private static void drawAnatomicalArmAndFist(MatrixStack matrices, VertexConsumerProvider consumers,
                                                  Identifier tex, int light, boolean isLeft, boolean withChains) {
         VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(tex));
         float side = isLeft ? 1.0f : -1.0f;
 
-        // 1. Dark jacket sleeve cuff (rear)
         drawBoxUV(matrices, vc, -0.095f, -0.095f, 0.34f, 0.095f, 0.095f, 0.62f, 0.0f, 0.72f, 0.48f, 1.0f, light);
-        // 2. Tapered muscular forearm (skin + forearm tape)
         drawBoxUV(matrices, vc, -0.082f, -0.078f, 0.08f, 0.082f, 0.080f, 0.36f, 0.0f, 0.42f, 0.50f, 0.72f, light);
-        // 3. Thick wrapped wrist cuff
         drawBoxUV(matrices, vc, -0.088f, -0.082f, -0.02f, 0.088f, 0.084f, 0.11f, 0.50f, 0.42f, 1.0f, 0.72f, light);
-        // 4. Broad clenched palm / back of hand (wrapped)
         drawBoxUV(matrices, vc, -0.105f, -0.085f, -0.17f, 0.105f, 0.092f, 0.00f, 0.0f, 0.0f, 0.50f, 0.42f, light);
 
-        // 5. Four sculpted curled fingers with knuckle ridge across the front!
         for (int f = 0; f < 4; f++) {
             float fx1 = -0.102f + f * 0.052f;
             float fx2 = fx1 + 0.047f;
-            float fyBoost = (f == 1 || f == 2) ? 0.012f : 0.0f; // Middle knuckles higher
-            // Upper knuckle bump
+            float fyBoost = (f == 1 || f == 2) ? 0.012f : 0.0f;
             drawBoxUV(matrices, vc, fx1, -0.02f + fyBoost, -0.235f, fx2, 0.086f + fyBoost, -0.155f, 0.52f, 0.02f, 0.96f, 0.38f, light);
-            // Curled lower finger phalanx tucked into palm
             drawBoxUV(matrices, vc, fx1 + 0.003f, -0.095f, -0.215f, fx2 - 0.003f, -0.012f + fyBoost, -0.145f, 0.52f, 0.02f, 0.96f, 0.38f, light);
         }
 
-        // 6. Sculpted thumb tucked diagonally across the inner side of the fist!
         matrices.push();
         matrices.translate(side * 0.092f, -0.035f, -0.145f);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-side * 32.0f));
@@ -133,14 +113,15 @@ public class FirstPersonFistsRenderer {
         drawBoxUV(matrices, vc, -0.036f, -0.036f, -0.085f, 0.036f, 0.038f, 0.055f, 0.52f, 0.02f, 0.96f, 0.38f, light);
         matrices.pop();
 
-        // 7. Extra 3D Chain Links around knuckles when wearing CHAIN_WRAPS
         if (withChains) {
             drawBoxUV(matrices, vc, -0.114f, 0.01f, -0.246f, 0.114f, 0.072f, -0.162f, 0.52f, 0.74f, 0.98f, 0.98f, light);
         }
     }
 
     /**
-     * Real 3D Sculpted Mask held in BOTH hands during inspection & smoothly pulled onto the face!
+     * Cinematic Wide-View 3D Mask Inspect & Pull-On:
+     * Held further forward (-0.86f) while camera FOV pulls back (+19 deg),
+     * hands lowered & widened to the outer edges so the mask is 100% clearly visible!
      */
     private static void renderMaskInspectAndEquip(float tickDelta, MatrixStack matrices,
                                                   VertexConsumerProvider consumers, Identifier fistTex, int light) {
@@ -150,28 +131,25 @@ public class FirstPersonFistsRenderer {
         Identifier maskTex = new Identifier(LastTrainMod.MOD_ID, "textures/entity/mask3d_" + mask.id + ".png");
 
         float posY, posZ, rotY, rotX;
-        if (progress < 0.22f) {
-            // Phase 1: Lift mask smoothly from below
-            float p = progress / 0.22f;
+        if (progress < 0.20f) {
+            float p = progress / 0.20f;
             float ease = 1.0f - (1.0f - p) * (1.0f - p);
-            posY = MathHelper.lerp(ease, -0.58f, -0.02f);
-            posZ = MathHelper.lerp(ease, -0.52f, -0.56f);
+            posY = MathHelper.lerp(ease, -0.56f, 0.02f);
+            posZ = MathHelper.lerp(ease, -0.78f, -0.88f);
             rotY = 0.0f;
-            rotX = MathHelper.lerp(ease, 25.0f, -6.0f);
-        } else if (progress < 0.72f) {
-            // Phase 2: Inspect the 3D mask — turn left & right to examine details!
-            float p = (progress - 0.22f) / 0.50f;
-            posY = -0.02f + MathHelper.sin(p * (float) Math.PI * 2.0f) * 0.025f;
-            posZ = -0.56f;
-            rotY = MathHelper.sin(p * (float) Math.PI * 2.0f) * 42.0f;
-            rotX = -6.0f + MathHelper.cos(p * (float) Math.PI * 2.0f) * 8.0f;
+            rotX = MathHelper.lerp(ease, 22.0f, -4.0f);
+        } else if (progress < 0.74f) {
+            float p = (progress - 0.20f) / 0.54f;
+            posY = 0.02f + MathHelper.sin(p * (float) Math.PI * 2.0f) * 0.02f;
+            posZ = -0.88f;
+            rotY = MathHelper.sin(p * (float) Math.PI * 2.0f) * 44.0f;
+            rotX = -4.0f + MathHelper.cos(p * (float) Math.PI * 2.0f) * 7.0f;
         } else {
-            // Phase 3: Pull the 3D mask straight over the camera onto your face!
-            float p = (progress - 0.72f) / 0.28f;
+            float p = (progress - 0.74f) / 0.26f;
             float ease = p * p * (3.0f - 2.0f * p);
-            posY = MathHelper.lerp(ease, -0.02f, 0.02f);
-            posZ = MathHelper.lerp(ease, -0.56f, -0.06f);
-            rotY = MathHelper.lerp(ease, 0.0f, 180.0f); // Flip inward as you pull it over face!
+            posY = MathHelper.lerp(ease, 0.02f, 0.01f);
+            posZ = MathHelper.lerp(ease, -0.88f, -0.10f);
+            rotY = MathHelper.lerp(ease, 0.0f, 180.0f);
             rotX = 0.0f;
         }
 
@@ -180,23 +158,25 @@ public class FirstPersonFistsRenderer {
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(rotY));
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(rotX));
 
-        // Render the sculpted 3D Mask geometry!
+        // Render the high-detail sculpted 3D Mask in full view
         drawSculptedMask3D(matrices, consumers, mask, maskTex, light);
 
-        // Render BOTH hands gripping the left & right edges of the 3D mask!
+        // Compact hands positioned LOWER & WIDER on the outer temples so they NEVER block the mask!
         matrices.push();
-        matrices.translate(-0.26f, -0.10f, 0.06f);
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(40.0f));
-        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-25.0f));
-        matrices.scale(0.85f, 0.85f, 0.85f);
+        matrices.translate(-0.27f, -0.18f, 0.14f);
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(26.0f));
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-34.0f));
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-18.0f));
+        matrices.scale(0.60f, 0.60f, 0.60f);
         drawAnatomicalArmAndFist(matrices, consumers, fistTex, light, true, false);
         matrices.pop();
 
         matrices.push();
-        matrices.translate(0.26f, -0.10f, 0.06f);
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-40.0f));
-        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-25.0f));
-        matrices.scale(0.85f, 0.85f, 0.85f);
+        matrices.translate(0.27f, -0.18f, 0.14f);
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-26.0f));
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-34.0f));
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(18.0f));
+        matrices.scale(0.60f, 0.60f, 0.60f);
         drawAnatomicalArmAndFist(matrices, consumers, fistTex, light, false, false);
         matrices.pop();
 
@@ -207,57 +187,91 @@ public class FirstPersonFistsRenderer {
                                           MaskType mask, Identifier tex, int light) {
         VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(tex));
 
-        // Base contoured mask shell (front faceplate + curved side temples + top brow)
-        drawBoxUV(matrices, vc, -0.16f, -0.17f, -0.05f, 0.16f, 0.17f, 0.05f, 0.0f, 0.0f, 0.5f, 0.5f, light);
-        drawBoxUV(matrices, vc, -0.18f, -0.14f, -0.02f, -0.14f, 0.14f, 0.14f, 0.5f, 0.0f, 0.75f, 0.5f, light);
-        drawBoxUV(matrices, vc, 0.14f, -0.14f, -0.02f, 0.18f, 0.14f, 0.14f, 0.5f, 0.0f, 0.75f, 0.5f, light);
-        drawBoxUV(matrices, vc, -0.15f, 0.14f, -0.03f, 0.15f, 0.19f, 0.12f, 0.0f, 0.5f, 0.5f, 0.75f, light);
+        // Contoured 3D cranial shell: main faceplate + angled cheek plates + brow ridge + chin + side temples + rubber rear straps!
+        drawBoxUV(matrices, vc, -0.155f, -0.16f, -0.045f, 0.155f, 0.16f, 0.045f, 0.0f, 0.0f, 0.5f, 0.5f, light);
+        // Sculpted brow ridge
+        drawBoxUV(matrices, vc, -0.15f, 0.095f, -0.068f, 0.15f, 0.155f, -0.03f, 0.0f, 0.5f, 0.5f, 0.72f, light);
+        // Sculpted jawline / chin bevel
+        drawBoxUV(matrices, vc, -0.125f, -0.195f, -0.055f, 0.125f, -0.13f, 0.05f, 0.0f, 0.72f, 0.5f, 1.0f, light);
+        // Curved side temples
+        drawBoxUV(matrices, vc, -0.185f, -0.135f, -0.01f, -0.145f, 0.14f, 0.15f, 0.5f, 0.0f, 0.75f, 0.5f, light);
+        drawBoxUV(matrices, vc, 0.145f, -0.135f, -0.01f, 0.185f, 0.14f, 0.15f, 0.5f, 0.0f, 0.75f, 0.5f, light);
+        // Crown dome
+        drawBoxUV(matrices, vc, -0.15f, 0.145f, -0.02f, 0.15f, 0.195f, 0.14f, 0.0f, 0.5f, 0.5f, 0.72f, light);
+        // Elastic black head straps wrapping backward
+        drawBoxUV(matrices, vc, -0.185f, -0.02f, 0.13f, -0.165f, 0.035f, 0.25f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+        drawBoxUV(matrices, vc, 0.165f, -0.02f, 0.13f, 0.185f, 0.035f, 0.25f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+        drawBoxUV(matrices, vc, -0.17f, -0.02f, 0.23f, 0.17f, 0.035f, 0.255f, 0.76f, 0.0f, 1.0f, 0.25f, light);
 
-        // Eye socket rims (recessed dark frames on front)
-        drawBoxUV(matrices, vc, -0.12f, 0.01f, -0.065f, -0.03f, 0.09f, -0.045f, 0.76f, 0.0f, 1.0f, 0.25f, light);
-        drawBoxUV(matrices, vc, 0.03f, 0.01f, -0.065f, 0.12f, 0.09f, -0.045f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+        // Deep recessed dark eye cutouts + sculpted frames
+        drawBoxUV(matrices, vc, -0.122f, 0.012f, -0.068f, -0.028f, 0.088f, -0.04f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+        drawBoxUV(matrices, vc, 0.028f, 0.012f, -0.068f, 0.122f, 0.088f, -0.04f, 0.76f, 0.0f, 1.0f, 0.25f, light);
 
-        // Unique 3D sculpted attachments per mask type!
         switch (mask) {
             case ROOSTER -> {
-                // Sharp 3D yellow beak + iconic red comb crest on top!
-                drawBoxUV(matrices, vc, -0.05f, -0.08f, -0.17f, 0.05f, 0.00f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
-                drawBoxUV(matrices, vc, -0.025f, 0.18f, -0.04f, 0.025f, 0.29f, 0.09f, 0.75f, 0.5f, 1.0f, 1.0f, light);
-                drawBoxUV(matrices, vc, -0.04f, -0.18f, -0.11f, 0.04f, -0.10f, -0.04f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Layered 3D upper & lower sharp beak + notched crimson crest comb + wattle!
+                drawBoxUV(matrices, vc, -0.052f, -0.055f, -0.165f, 0.052f, 0.015f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, -0.034f, -0.075f, -0.225f, 0.034f, -0.015f, -0.15f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, -0.040f, -0.105f, -0.15f, 0.040f, -0.055f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                // 3-step serrated red rooster comb on top
+                drawBoxUV(matrices, vc, -0.022f, 0.19f, -0.05f, 0.022f, 0.28f, 0.01f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, -0.022f, 0.19f, 0.015f, 0.022f, 0.31f, 0.075f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, -0.022f, 0.19f, 0.08f, 0.022f, 0.26f, 0.135f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Red wattle under chin
+                drawBoxUV(matrices, vc, -0.045f, -0.20f, -0.105f, 0.045f, -0.105f, -0.04f, 0.75f, 0.5f, 1.0f, 1.0f, light);
             }
             case WOLF -> {
-                // Protruding wolf snout + two sharp pointed ears!
-                drawBoxUV(matrices, vc, -0.065f, -0.11f, -0.18f, 0.065f, -0.01f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
-                drawBoxUV(matrices, vc, -0.16f, 0.18f, -0.02f, -0.08f, 0.30f, 0.06f, 0.75f, 0.5f, 1.0f, 1.0f, light);
-                drawBoxUV(matrices, vc, 0.08f, 0.18f, -0.02f, 0.16f, 0.30f, 0.06f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Elongated wolf muzzle + black nose tip + fangs + sharp pointed ears with inner ear detail!
+                drawBoxUV(matrices, vc, -0.072f, -0.115f, -0.175f, 0.072f, -0.005f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, -0.042f, -0.045f, -0.215f, 0.042f, 0.005f, -0.16f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+                // White fangs
+                drawBoxUV(matrices, vc, -0.055f, -0.135f, -0.16f, -0.032f, -0.095f, -0.14f, 0.0f, 0.75f, 0.25f, 1.0f, light);
+                drawBoxUV(matrices, vc, 0.032f, -0.135f, -0.16f, 0.055f, -0.095f, -0.14f, 0.0f, 0.75f, 0.25f, 1.0f, light);
+                // Tapered pointed ears
+                drawBoxUV(matrices, vc, -0.165f, 0.18f, -0.02f, -0.085f, 0.275f, 0.06f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, -0.145f, 0.27f, -0.01f, -0.10f, 0.335f, 0.05f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, 0.085f, 0.18f, -0.02f, 0.165f, 0.275f, 0.06f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, 0.10f, 0.27f, -0.01f, 0.145f, 0.335f, 0.05f, 0.75f, 0.5f, 1.0f, 1.0f, light);
             }
             case WELDER -> {
-                // Heavy armored steel visor hood + bolted viewing slit bar!
-                drawBoxUV(matrices, vc, -0.18f, -0.18f, -0.08f, 0.18f, 0.18f, -0.04f, 0.0f, 0.0f, 0.5f, 0.5f, light);
-                drawBoxUV(matrices, vc, -0.13f, 0.02f, -0.10f, 0.13f, 0.07f, -0.07f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Heavy armored curved shield + riveted slit frame + top hinge bracket!
+                drawBoxUV(matrices, vc, -0.185f, -0.195f, -0.085f, 0.185f, 0.19f, -0.04f, 0.0f, 0.0f, 0.5f, 0.5f, light);
+                drawBoxUV(matrices, vc, -0.14f, 0.015f, -0.11f, 0.14f, 0.075f, -0.075f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+                drawBoxUV(matrices, vc, -0.16f, 0.08f, -0.10f, 0.16f, 0.10f, -0.07f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, -0.16f, -0.005f, -0.10f, 0.16f, 0.015f, -0.07f, 0.75f, 0.5f, 1.0f, 1.0f, light);
             }
             case RESPIRATOR -> {
-                // Twin cylindrical cheek filter canisters + central breathing valve + round goggle rims!
-                drawBoxUV(matrices, vc, -0.19f, -0.15f, -0.15f, -0.08f, -0.05f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
-                drawBoxUV(matrices, vc, 0.08f, -0.15f, -0.15f, 0.19f, -0.05f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
-                drawBoxUV(matrices, vc, -0.05f, -0.14f, -0.12f, 0.05f, -0.03f, -0.04f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Twin armored cheek filter canisters + ribbed breathing hose + central exhalation valve + twin goggle bezels!
+                drawBoxUV(matrices, vc, -0.21f, -0.165f, -0.175f, -0.085f, -0.055f, -0.045f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, 0.085f, -0.165f, -0.175f, 0.21f, -0.055f, -0.045f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, -0.055f, -0.155f, -0.155f, 0.055f, -0.025f, -0.04f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Thick goggle lenses protruding outward
+                drawBoxUV(matrices, vc, -0.135f, 0.005f, -0.092f, -0.02f, 0.10f, -0.045f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, 0.02f, 0.005f, -0.092f, 0.135f, 0.10f, -0.045f, 0.75f, 0.5f, 1.0f, 1.0f, light);
             }
             case PIG -> {
-                // Wide fleshy pig snout + floppy ears!
-                drawBoxUV(matrices, vc, -0.075f, -0.10f, -0.14f, 0.075f, -0.01f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
-                drawBoxUV(matrices, vc, -0.21f, 0.11f, -0.04f, -0.13f, 0.22f, 0.05f, 0.75f, 0.5f, 1.0f, 1.0f, light);
-                drawBoxUV(matrices, vc, 0.13f, 0.11f, -0.04f, 0.21f, 0.22f, 0.05f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Broad fleshy snout with twin dark nostrils + floppy stitched pig ears!
+                drawBoxUV(matrices, vc, -0.082f, -0.105f, -0.155f, 0.082f, -0.005f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, -0.052f, -0.072f, -0.168f, -0.020f, -0.032f, -0.15f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+                drawBoxUV(matrices, vc, 0.020f, -0.072f, -0.168f, 0.052f, -0.032f, -0.15f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+                drawBoxUV(matrices, vc, -0.23f, 0.10f, -0.05f, -0.13f, 0.23f, 0.06f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, 0.13f, 0.10f, -0.05f, 0.23f, 0.23f, 0.06f, 0.75f, 0.5f, 1.0f, 1.0f, light);
             }
             case SKELETON -> {
-                // Prominent cheekbones + protruding skull teeth jaw!
-                drawBoxUV(matrices, vc, -0.10f, -0.18f, -0.09f, 0.10f, -0.06f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
-                drawBoxUV(matrices, vc, -0.17f, -0.04f, -0.08f, -0.10f, 0.02f, -0.03f, 0.75f, 0.5f, 1.0f, 1.0f, light);
-                drawBoxUV(matrices, vc, 0.10f, -0.04f, -0.08f, 0.17f, 0.02f, -0.03f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Sharp sculpted cheekbones, nasal cavity, and grimacing upper/lower bone teeth!
+                drawBoxUV(matrices, vc, -0.175f, -0.045f, -0.085f, -0.085f, 0.025f, -0.03f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, 0.085f, -0.045f, -0.085f, 0.175f, 0.025f, -0.03f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, -0.028f, -0.05f, -0.068f, 0.028f, 0.01f, -0.04f, 0.76f, 0.0f, 1.0f, 0.25f, light);
+                for (int tx = -3; tx <= 3; tx++) {
+                    float x1 = tx * 0.027f - 0.010f;
+                    drawBoxUV(matrices, vc, x1, -0.155f, -0.085f, x1 + 0.018f, -0.078f, -0.045f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                }
             }
             case RAVEN -> {
-                // Long dramatic curved plague-doctor beak!
-                drawBoxUV(matrices, vc, -0.045f, -0.08f, -0.17f, 0.045f, 0.01f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
-                drawBoxUV(matrices, vc, -0.03f, -0.12f, -0.26f, 0.03f, -0.03f, -0.16f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                // Three-segment dramatic curved Plague Doctor / Raven beak + glossy lens rings!
+                drawBoxUV(matrices, vc, -0.055f, -0.065f, -0.155f, 0.055f, 0.018f, -0.04f, 0.5f, 0.5f, 0.75f, 0.75f, light);
+                drawBoxUV(matrices, vc, -0.038f, -0.105f, -0.245f, 0.038f, -0.025f, -0.145f, 0.75f, 0.5f, 1.0f, 1.0f, light);
+                drawBoxUV(matrices, vc, -0.022f, -0.148f, -0.31f, 0.022f, -0.075f, -0.235f, 0.75f, 0.5f, 1.0f, 1.0f, light);
             }
             default -> {}
         }

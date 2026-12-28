@@ -31,7 +31,7 @@ public class ModCommands {
                         CombatSystem.friendlyFire = !CombatSystem.friendlyFire;
                         ctx.getSource().sendFeedback(() -> Text.literal(CombatSystem.friendlyFire
                                 ? "§cФрендли-фаер (PvP) ВКЛЮЧЁН."
-                                : "§aФрендли-фаер (PvP) ВЫКЛЮЧЕН (безопасно для коопа)."), false);
+                                : "§aФрендли-фаер (PvP) ВЫКЛЮЧЕН."), false);
                         return 1;
                     }))
                     .then(CommandManager.literal("reststop").executes(ctx -> {
@@ -40,8 +40,7 @@ public class ModCommands {
                     }))
                     .then(CommandManager.literal("chapter")
                             .then(CommandManager.argument("num", IntegerArgumentType.integer(1, 8)).executes(ctx -> {
-                                int num = IntegerArgumentType.getInteger(ctx, "num");
-                                TrainWorldManager.jumpToChapter(ctx.getSource().getServer(), num);
+                                TrainWorldManager.jumpToChapter(ctx.getSource().getServer(), IntegerArgumentType.getInteger(ctx, "num"));
                                 return 1;
                             })))
                     .then(CommandManager.literal("boss").executes(ctx -> {
@@ -72,7 +71,7 @@ public class ModCommands {
                                 ServerWorld sw = (ServerWorld) p.getWorld();
                                 WastelandVehicleEntity veh = ModEntities.WASTELAND_VEHICLE.create(sw);
                                 if (veh != null) {
-                                    veh.refreshPositionAndAngles(TrainWorldManager.TRAIN_ORIGIN.getX() + 8.5,
+                                    veh.refreshPositionAndAngles(TrainWorldManager.TRAIN_ORIGIN.getX() + 9.5,
                                             TrainWorldManager.TRAIN_ORIGIN.getY(), p.getZ(), 0, 0);
                                     veh.configure(WastelandVehicleEntity.VehicleType.byId(StringArgumentType.getString(ctx, "type")));
                                     sw.spawnEntity(veh);
@@ -93,7 +92,7 @@ public class ModCommands {
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.ENERGY_DRINK, 3));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MED_BANDAGE, 4));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.RAIDER_TOKEN, 5));
-                        p.sendMessage(Text.literal("§eВыдан полный набор выжившего (все 7 3D-масок, цепи, еда, бинты)!"), false);
+                        p.sendMessage(Text.literal("§eВыдан полный набор выжившего (7 3D-масок, цепи, еда, бинты)!"), false);
                         return 1;
                     }))
             );

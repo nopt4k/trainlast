@@ -15,11 +15,7 @@ import net.minecraft.world.World;
 
 public class FistWrapItem extends Item {
     public final FistWrapType wrapType;
-
-    public FistWrapItem(FistWrapType wrapType, Settings settings) {
-        super(settings);
-        this.wrapType = wrapType;
-    }
+    public FistWrapItem(FistWrapType wrapType, Settings settings) { super(settings); this.wrapType = wrapType; }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {

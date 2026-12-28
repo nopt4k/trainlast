@@ -9,6 +9,14 @@ import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
 import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.model.GeoModel;
 
+/**
+ * v3 RaiderModel with REAL 3D PROTRUDING BROKEN BONES & GORE:
+ * - bone_protrude_arm pops out on arm fracture!
+ * - bone_protrude_leg pops out on leg fracture!
+ * - bone_protrude_ribs pops out on broken ribs!
+ * - bone_protrude_jaw pops out on broken jaw!
+ * - gore_neck_stump pops out when head is obliterated on finisher!
+ */
 public class RaiderModel extends GeoModel<RaiderEntity> {
     @Override
     public Identifier getModelResource(RaiderEntity animatable) {
@@ -36,11 +44,18 @@ public class RaiderModel extends GeoModel<RaiderEntity> {
         CoreGeoBone rightLeg = getAnimationProcessor().getBone("right_leg");
         CoreGeoBone armorPlate = getAnimationProcessor().getBone("chest_armor");
 
+        // 3D Protruding Gore Bones!
+        CoreGeoBone boneArm = getAnimationProcessor().getBone("bone_protrude_arm");
+        CoreGeoBone boneLeg = getAnimationProcessor().getBone("bone_protrude_leg");
+        CoreGeoBone boneRibs = getAnimationProcessor().getBone("bone_protrude_ribs");
+        CoreGeoBone boneJaw = getAnimationProcessor().getBone("bone_protrude_jaw");
+        CoreGeoBone goreNeck = getAnimationProcessor().getBone("gore_neck_stump");
+
         int mask = entity.getInjuryMask();
         int hitTicks = entity.getHitReactionTicks();
         float dirX = entity.getHitDirX();
 
-        if (hitTicks > 0) {
+        if (!entity.isDowned() && hitTicks > 0) {
             float strength = hitTicks / 12.0f;
             HitZone zone = entity.getLastHitZone();
             if (zone == HitZone.HEAD && head != null) {
@@ -60,29 +75,28 @@ public class RaiderModel extends GeoModel<RaiderEntity> {
             }
         }
 
-        if (InjuryType.hasArmBreak(mask) && rightArm != null) {
-            rightArm.setRotZ(-0.54f);
-            rightArm.setRotX(0.30f);
-        }
-        if (InjuryType.DISLOCATED_SHOULDER.isPresent(mask) && leftArm != null) {
-            leftArm.setRotZ(0.50f);
-        }
-        if (InjuryType.hasJawBreak(mask) && head != null) {
-            head.setRotZ(head.getRotZ() + 0.18f);
-        }
-        if (InjuryType.hasLegBreak(mask) && rightLeg != null) {
-            rightLeg.setRotZ(-0.24f);
+        boolean armBroken = InjuryType.hasArmBreak(mask);
+        boolean legBroken = InjuryType.hasLegBreak(mask);
+        boolean ribsBroken = InjuryType.hasRibBreak(mask);
+        boolean jawBroken = InjuryType.hasJawBreak(mask);
+        boolean headDestroyed = (entity.getDismemberMask() & 1) != 0;
+
+        if (!entity.isDowned()) {
+            if (armBroken && rightArm != null) { rightArm.setRotZ(-0.54f); rightArm.setRotX(0.30f); }
+            if (InjuryType.DISLOCATED_SHOULDER.isPresent(mask) && leftArm != null) leftArm.setRotZ(0.50f);
+            if (jawBroken && head != null) head.setRotZ(head.getRotZ() + 0.20f);
+            if (legBroken && rightLeg != null) rightLeg.setRotZ(-0.24f);
         }
 
-        // Knock helmet off on headshots & shatter chest armor on torso injury!
-        if (helmet != null) {
-            helmet.setHidden((entity.getDismemberMask() & 2) != 0);
-        }
-        if (armorPlate != null) {
-            armorPlate.setHidden(!entity.getRaiderClass().armored || InjuryType.SHATTERED_ARMOR.isPresent(mask));
-        }
-        if (head != null) {
-            head.setHidden((entity.getDismemberMask() & 1) != 0);
-        }
+        // Toggle 3D protruding broken bones & neck gore stump!
+        if (boneArm != null) boneArm.setHidden(!armBroken);
+        if (boneLeg != null) boneLeg.setHidden(!legBroken);
+        if (boneRibs != null) boneRibs.setHidden(!ribsBroken);
+        if (boneJaw != null) boneJaw.setHidden(!jawBroken);
+        if (goreNeck != null) goreNeck.setHidden(!headDestroyed);
+
+        if (helmet != null) helmet.setHidden((entity.getDismemberMask() & 2) != 0 || headDestroyed);
+        if (armorPlate != null) armorPlate.setHidden(!entity.getRaiderClass().armored || InjuryType.SHATTERED_ARMOR.isPresent(mask));
+        if (head != null) head.setHidden(headDestroyed);
     }
 }

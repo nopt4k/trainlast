@@ -15,9 +15,7 @@ import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
 
 public class EnergyDrinkItem extends Item {
-    public EnergyDrinkItem(Settings settings) {
-        super(settings);
-    }
+    public EnergyDrinkItem(Settings settings) { super(settings); }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {

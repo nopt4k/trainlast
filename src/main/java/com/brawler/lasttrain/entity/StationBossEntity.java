@@ -71,6 +71,7 @@ public class StationBossEntity extends RaiderEntity {
             this.setHealth((float) scaledHp);
         }
         this.equipStack(EquipmentSlot.MAINHAND, new ItemStack(kind == BossKind.BIKER_CHIEF ? ModItems.SPIKED_BAT : ModItems.SCRAP_MAUL));
+        this.setEquipmentDropChance(EquipmentSlot.MAINHAND, 0.0f);
     }
 
     public BossKind getBossKind() {
@@ -79,9 +80,7 @@ public class StationBossEntity extends RaiderEntity {
         return (i >= 0 && i < vals.length) ? vals[i] : BossKind.IRON_WARDEN;
     }
 
-    public int getPhase() {
-        return this.dataTracker.get(PHASE);
-    }
+    public int getPhase() { return this.dataTracker.get(PHASE); }
 
     @Override
     public void tick() {

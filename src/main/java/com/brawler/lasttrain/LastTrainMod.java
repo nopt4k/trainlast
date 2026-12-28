@@ -45,6 +45,7 @@ public class LastTrainMod implements ModInitializer {
             TrainWorldManager.tickServer(server);
             GrappleHandler.tickServer(server);
             FinisherSystem.tickServer(server);
+            VehicleHijackHandler.tickServer(server);
             for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
                 VehicleHijackHandler.tickPlayer(player);
             }
@@ -67,6 +68,6 @@ public class LastTrainMod implements ModInitializer {
             return true;
         });
 
-        LOGGER.info("LastTrainBrawler v2 initialized!");
+        LOGGER.info("LastTrainBrawler v3 initialized!");
     }
 }

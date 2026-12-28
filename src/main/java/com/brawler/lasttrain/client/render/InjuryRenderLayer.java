@@ -20,9 +20,7 @@ public class InjuryRenderLayer extends GeoRenderLayer<RaiderEntity> {
     private static final Identifier WOUND_LEGS = new Identifier(LastTrainMod.MOD_ID, "textures/entity/wounds_legs.png");
     private static final Identifier WOUND_HEAVY_GORE = new Identifier(LastTrainMod.MOD_ID, "textures/entity/wounds_heavy_gore.png");
 
-    public InjuryRenderLayer(GeoRenderer<RaiderEntity> entityRendererIn) {
-        super(entityRendererIn);
-    }
+    public InjuryRenderLayer(GeoRenderer<RaiderEntity> entityRendererIn) { super(entityRendererIn); }
 
     @Override
     public void render(MatrixStack poseStack, RaiderEntity animatable, BakedGeoModel bakedModel,
@@ -35,7 +33,7 @@ public class InjuryRenderLayer extends GeoRenderLayer<RaiderEntity> {
         if (InjuryType.hasTorsoInjury(mask)) drawLayer(poseStack, animatable, bakedModel, bufferSource, partialTick, packedLight, WOUND_TORSO);
         if (InjuryType.hasArmInjury(mask)) drawLayer(poseStack, animatable, bakedModel, bufferSource, partialTick, packedLight, WOUND_ARMS);
         if (InjuryType.hasLegInjury(mask)) drawLayer(poseStack, animatable, bakedModel, bufferSource, partialTick, packedLight, WOUND_LEGS);
-        if (InjuryType.countInjuries(mask) >= 4) drawLayer(poseStack, animatable, bakedModel, bufferSource, partialTick, packedLight, WOUND_HEAVY_GORE);
+        if (InjuryType.countInjuries(mask) >= 3 || animatable.isDowned()) drawLayer(poseStack, animatable, bakedModel, bufferSource, partialTick, packedLight, WOUND_HEAVY_GORE);
     }
 
     private void drawLayer(MatrixStack poseStack, RaiderEntity entity, BakedGeoModel bakedModel,

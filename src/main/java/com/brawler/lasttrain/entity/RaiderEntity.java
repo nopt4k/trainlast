@@ -1,5 +1,6 @@
 package com.brawler.lasttrain.entity;
 
+import com.brawler.lasttrain.combat.CombatSystem;
 import com.brawler.lasttrain.combat.HitZone;
 import com.brawler.lasttrain.combat.InjuryType;
 import com.brawler.lasttrain.registry.ModItems;
@@ -41,13 +42,19 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
     private static final TrackedData<Integer> DISMEMBER_MASK = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Boolean> STAGGERED = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<Boolean> DISARMED = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+    private static final TrackedData<Boolean> DOWNED = DataTracker.registerData(RaiderEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int staggerTicks = 0;
+    private int downedTicks = 0;
     private int gunCooldown = 35;
 
     public RaiderEntity(EntityType<? extends HostileEntity> type, World world) {
         super(type, world);
+        // NEVER drop enemy weapons (shotguns, machetes, bats, etc.) on death!
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            this.setEquipmentDropChance(slot, 0.0f);
+        }
     }
 
     public static DefaultAttributeContainer.Builder createRaiderAttributes() {
@@ -70,6 +77,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         this.dataTracker.startTracking(DISMEMBER_MASK, 0);
         this.dataTracker.startTracking(STAGGERED, false);
         this.dataTracker.startTracking(DISARMED, false);
+        this.dataTracker.startTracking(DOWNED, false);
     }
 
     @Override
@@ -97,6 +105,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
             this.getAttributeInstance(EntityAttributes.GENERIC_ATTACK_DAMAGE).setBaseValue(rc.baseDamage);
         }
         this.equipStack(EquipmentSlot.MAINHAND, weaponForClass(rc));
+        this.setEquipmentDropChance(EquipmentSlot.MAINHAND, 0.0f);
     }
 
     private ItemStack weaponForClass(RaiderClass rc) {
@@ -121,12 +130,47 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         return data;
     }
 
+    /**
+     * Knocks the beaten raider flat onto the floor so the player can brutally execute them with [F]!
+     */
+    public void enterDownedState() {
+        if (isDowned()) return;
+        this.dataTracker.set(DOWNED, true);
+        this.dataTracker.set(STAGGERED, false);
+        this.downedTicks = 20 * 14; // 14 seconds bleeding on the floor before bleeding out
+        this.setHealth(Math.max(1.5f, Math.min(this.getHealth(), 4.0f)));
+        this.getNavigation().stop();
+        this.setVelocity(Vec3d.ZERO);
+        this.equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY); // Destroy weapon on collapse (NO item drop!)
+        this.setCustomName(Text.literal("§4§l[ДОБЕЙ — F] §c" + getRaiderClass().ruName));
+        this.setCustomNameVisible(true);
+        this.playSound(SoundEvents.ENTITY_PLAYER_BIG_FALL, 1.1f, 0.75f);
+        if (this.getWorld() instanceof ServerWorld sw) {
+            CombatSystem.placeBloodDecal(sw, this.getBlockPos());
+        }
+    }
+
     @Override
     public void tick() {
         super.tick();
         if (!this.getWorld().isClient) {
             int hr = this.dataTracker.get(HIT_REACTION_TICKS);
             if (hr > 0) this.dataTracker.set(HIT_REACTION_TICKS, hr - 1);
+
+            // Lying flat on the floor waiting for a brutal finisher [F]
+            if (isDowned()) {
+                this.getNavigation().stop();
+                this.setTarget(null);
+                this.setVelocity(0, this.getVelocity().y, 0);
+                downedTicks--;
+                if (this.age % 12 == 0 && this.getWorld() instanceof ServerWorld sw) {
+                    sw.spawnParticles(CombatSystem.BLOOD_DUST, getX(), getY() + 0.25, getZ(), 4, 0.25, 0.08, 0.25, 0.02);
+                }
+                if (downedTicks <= 0) {
+                    this.damage(this.getDamageSources().generic(), 100.0f);
+                }
+                return;
+            }
 
             if (staggerTicks > 0) {
                 staggerTicks--;
@@ -163,7 +207,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         sw.spawnParticles(ParticleTypes.FLAME, start.x + dir.x * 0.8, start.y, start.z + dir.z * 0.8, shotgun ? 8 : 3, 0.1, 0.1, 0.1, 0.04);
         sw.spawnParticles(ParticleTypes.SMOKE, start.x + dir.x * 0.8, start.y, start.z + dir.z * 0.8, 6, 0.12, 0.12, 0.12, 0.02);
 
-        double hitChance = shotgun ? 0.70 : 0.62;
+        double hitChance = shotgun ? 0.68 : 0.60;
         if (InjuryType.BOTH_EYES_SWOLLEN.isPresent(getInjuryMask())) hitChance *= 0.45;
         if (this.random.nextFloat() < hitChance - spread) {
             float dmg = shotgun ? (this.distanceTo(target) < 8.0 ? 7.0f : 3.5f) : 5.5f;
@@ -183,24 +227,31 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
             this.dataTracker.set(STAGGERED, true);
         }
 
-        // Knock off helmet bone on headshot!
         if (zone == HitZone.HEAD && (injury == InjuryType.CRACKED_HELMET || injury == InjuryType.WALL_SLAM_SCAR)) {
-            setDismemberFlag(1);
+            setDismemberFlag(1); // Knock helmet off
         }
 
+        // Breaking arm disarms the raider WITHOUT dropping the enemy weapon as an item!
         if (InjuryType.hasArmBreak(mask) && !isDisarmed()) {
             this.dataTracker.set(DISARMED, true);
             ItemStack main = this.getMainHandStack();
             if (!main.isEmpty()) {
-                this.dropStack(main.copy());
                 this.equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-                this.playSound(SoundEvents.ENTITY_ITEM_BREAK, 1.0f, 0.7f);
+                this.playSound(SoundEvents.ENTITY_ITEM_BREAK, 1.1f, 0.65f);
+                if (this.getWorld() instanceof ServerWorld sw) {
+                    sw.spawnParticles(ParticleTypes.CRIT, getX(), getY() + 1.2, getZ(), 10, 0.3, 0.3, 0.3, 0.15);
+                }
             }
         }
     }
 
     public void setDismemberFlag(int bit) {
         this.dataTracker.set(DISMEMBER_MASK, getDismemberMask() | (1 << bit));
+    }
+
+    @Override
+    protected void dropEquipment(DamageSource source, int lootingMultiplier, boolean allowDrops) {
+        // STRICTLY PREVENT dropping enemy shotguns, machetes, bats, etc.
     }
 
     @Override
@@ -226,6 +277,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
     public int getDismemberMask() { return this.dataTracker.get(DISMEMBER_MASK); }
     public boolean isStaggered() { return this.dataTracker.get(STAGGERED); }
     public boolean isDisarmed() { return this.dataTracker.get(DISARMED); }
+    public boolean isDowned() { return this.dataTracker.get(DOWNED); }
 
     @Override
     public void writeCustomDataToNbt(NbtCompound nbt) {
@@ -234,6 +286,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         nbt.putInt("InjuryMask", getInjuryMask());
         nbt.putInt("DismemberMask", getDismemberMask());
         nbt.putBoolean("Disarmed", isDisarmed());
+        nbt.putBoolean("Downed", isDowned());
     }
 
     @Override
@@ -243,6 +296,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         this.dataTracker.set(INJURY_MASK, nbt.getInt("InjuryMask"));
         this.dataTracker.set(DISMEMBER_MASK, nbt.getInt("DismemberMask"));
         this.dataTracker.set(DISARMED, nbt.getBoolean("Disarmed"));
+        this.dataTracker.set(DOWNED, nbt.getBoolean("Downed"));
     }
 
     @Override
@@ -251,6 +305,10 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
     }
 
     private PlayState predicate(software.bernie.geckolib.core.animation.AnimationState<RaiderEntity> state) {
+        if (this.isDowned()) {
+            state.getController().setAnimation(RawAnimation.begin().thenLoop("downed"));
+            return PlayState.CONTINUE;
+        }
         if (this.isStaggered()) {
             state.getController().setAnimation(RawAnimation.begin().thenLoop("stagger"));
             return PlayState.CONTINUE;

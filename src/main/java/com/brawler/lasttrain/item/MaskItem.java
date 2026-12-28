@@ -15,11 +15,7 @@ import net.minecraft.world.World;
 
 public class MaskItem extends Item {
     public final MaskType maskType;
-
-    public MaskItem(MaskType maskType, Settings settings) {
-        super(settings);
-        this.maskType = maskType;
-    }
+    public MaskItem(MaskType maskType, Settings settings) { super(settings); this.maskType = maskType; }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {

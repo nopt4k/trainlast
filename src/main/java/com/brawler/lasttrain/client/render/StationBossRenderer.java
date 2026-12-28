@@ -20,7 +20,7 @@ public class StationBossRenderer extends GeoEntityRenderer<StationBossEntity> {
     public void render(StationBossEntity entity, float entityYaw, float partialTick, MatrixStack poseStack,
                        VertexConsumerProvider bufferSource, int packedLight) {
         poseStack.push();
-        poseStack.scale(1.22f, 1.22f, 1.22f);
+        poseStack.scale(1.24f, 1.24f, 1.24f);
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
         poseStack.pop();
     }
@@ -44,12 +44,15 @@ public class StationBossRenderer extends GeoEntityRenderer<StationBossEntity> {
         @Override
         public void setCustomAnimations(StationBossEntity entity, long instanceId, AnimationState<StationBossEntity> state) {
             super.setCustomAnimations(entity, instanceId, state);
-            // Phase 2: Boss sheds heavy steel armor & helmet for pure bare-knuckle fight!
             boolean phase2 = entity.getPhase() >= 2;
             CoreGeoBone armor = getAnimationProcessor().getBone("chest_armor");
             CoreGeoBone helmet = getAnimationProcessor().getBone("helmet");
             if (armor != null) armor.setHidden(phase2);
             if (helmet != null) helmet.setHidden(phase2);
+            for (String b : new String[]{"bone_protrude_arm", "bone_protrude_leg", "bone_protrude_ribs", "bone_protrude_jaw", "gore_neck_stump"}) {
+                CoreGeoBone g = getAnimationProcessor().getBone(b);
+                if (g != null) g.setHidden(true);
+            }
         }
     }
 }

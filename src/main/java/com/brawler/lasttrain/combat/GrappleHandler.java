@@ -108,7 +108,7 @@ public class GrappleHandler {
         if (!smashedEnv) {
             target.damage(player.getDamageSources().playerAttack(player), 8.5f * st.activeMask.throwDamageMult);
         }
-        CombatSystem.spawnBloodSpray(sw, target.getBoundingBox().getCenter(), look, 18);
+        CombatSystem.spawnBloodSpray(sw, target.getBoundingBox().getCenter(), look, 22);
         CombatSystem.placeBloodDecal(sw, target.getBlockPos());
         ModPackets.sendCameraImpulse(player, 0.8f, -4.0f, 3.5f, 2, 0.35f);
     }

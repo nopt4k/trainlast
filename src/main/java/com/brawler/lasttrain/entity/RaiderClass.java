@@ -1,7 +1,7 @@
 package com.brawler.lasttrain.entity;
 
 public enum RaiderClass {
-    SCOUT("scout", "Шнырь-разведчик", 26.0, 0.34, 4.5, false, false),
+    SCOUT("scout", "Шнырь-разведчик", 28.0, 0.34, 4.5, false, false),
     BRUTE("brute", "Громила с битой", 44.0, 0.25, 7.0, false, false),
     KNUCKLER("knuckler", "Боец с кастетами", 34.0, 0.31, 6.0, false, false),
     GUNNER_SHOTGUN("gunner_shotgun", "Стрелок с обрезом", 30.0, 0.27, 7.5, true, false),

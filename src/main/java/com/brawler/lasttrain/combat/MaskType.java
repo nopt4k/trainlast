@@ -30,9 +30,7 @@ public enum MaskType {
     }
 
     public static MaskType byId(String id) {
-        for (MaskType t : values()) {
-            if (t.id.equals(id)) return t;
-        }
+        for (MaskType t : values()) if (t.id.equals(id)) return t;
         return NONE;
     }
 }

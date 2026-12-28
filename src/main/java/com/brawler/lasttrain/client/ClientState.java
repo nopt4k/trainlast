@@ -10,16 +10,15 @@ public class ClientState {
     public static float adrenaline = 0.0f;
     public static float knuckleBlood = 0.0f;
 
-    // Smooth punch animation state
     public static int punchTicks = 0;
     public static int punchDuration = 11;
-    public static int comboIndex = 0; // 0=left jab, 1=right cross, 2=left hook, 3=right uppercut
+    public static int comboIndex = 0;
 
-    // Smooth 3D Mask Inspect & Pull-Over-Face animation (46 ticks)
+    // 3D Mask inspect & pull-on animation (54 ticks so inspection is clear & cinematic)
     public static int maskAnimTicks = 0;
-    public static final int MASK_ANIM_MAX = 46;
+    public static final int MASK_ANIM_MAX = 54;
 
-    // Campaign & moving train sync
+    // Campaign HUD sync
     public static String chapterTitle = "";
     public static String statusLine = "";
     public static float trainSpeed = 0.0f;
@@ -28,7 +27,15 @@ public class ClientState {
     public static boolean atStation = false;
     public static int actNumber = 1;
 
-    // Smooth continuous scroll distance for 60-144 FPS passing world renderer
+    // 2-Phase Hijack QTE Mini-Game state
+    public static boolean hijackActive = false;
+    public static int hijackPhase = 0; // 1 = Balance (A/D), 2 = Smash (LMB)
+    public static float hijackBalancePos = 0.0f; // -1..1
+    public static float hijackProgress = 0.0f;   // 0..1
+    public static int hijackSmashHits = 0;
+    public static int hijackSmashNeeded = 6;
+    public static boolean hijackIsBike = false;
+
     public static double sceneryScrollZ = 0.0;
 
     public static void triggerPunch() {

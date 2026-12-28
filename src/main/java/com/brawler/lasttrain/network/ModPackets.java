@@ -13,22 +13,32 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 public class ModPackets {
+    // C2S
     public static final Identifier C2S_PUNCH = new Identifier(LastTrainMod.MOD_ID, "c2s_punch");
     public static final Identifier C2S_GRAPPLE = new Identifier(LastTrainMod.MOD_ID, "c2s_grapple");
     public static final Identifier C2S_FINISHER = new Identifier(LastTrainMod.MOD_ID, "c2s_finisher");
     public static final Identifier C2S_MASK_TOGGLE = new Identifier(LastTrainMod.MOD_ID, "c2s_mask_toggle");
     public static final Identifier C2S_HIJACK_LEAP = new Identifier(LastTrainMod.MOD_ID, "c2s_hijack_leap");
+    public static final Identifier C2S_HIJACK_INPUT = new Identifier(LastTrainMod.MOD_ID, "c2s_hijack_input");
 
+    // S2C
     public static final Identifier S2C_PLAYER_STATE = new Identifier(LastTrainMod.MOD_ID, "s2c_player_state");
     public static final Identifier S2C_CAMERA_IMPULSE = new Identifier(LastTrainMod.MOD_ID, "s2c_camera_impulse");
     public static final Identifier S2C_DIALOGUE = new Identifier(LastTrainMod.MOD_ID, "s2c_dialogue");
     public static final Identifier S2C_CAMPAIGN_HUD = new Identifier(LastTrainMod.MOD_ID, "s2c_campaign_hud");
+    public static final Identifier S2C_HIJACK_QTE = new Identifier(LastTrainMod.MOD_ID, "s2c_hijack_qte");
 
     public static void registerServerReceivers() {
         ServerPlayNetworking.registerGlobalReceiver(C2S_PUNCH, (server, player, handler, buf, sender) -> {
             int comboIdx = buf.readInt();
             int targetEntityId = buf.readInt();
-            server.execute(() -> CombatSystem.handleFistPunch(player, comboIdx, targetEntityId));
+            server.execute(() -> {
+                if (VehicleHijackHandler.isInMiniGame(player)) {
+                    VehicleHijackHandler.handleInput(player, 2); // LMB Smash during QTE!
+                } else {
+                    CombatSystem.handleFistPunch(player, comboIdx, targetEntityId);
+                }
+            });
         });
 
         ServerPlayNetworking.registerGlobalReceiver(C2S_GRAPPLE, (server, player, handler, buf, sender) -> {
@@ -82,6 +92,11 @@ public class ModPackets {
         ServerPlayNetworking.registerGlobalReceiver(C2S_HIJACK_LEAP, (server, player, handler, buf, sender) -> {
             server.execute(() -> VehicleHijackHandler.tryLeapOrBounce(player));
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(C2S_HIJACK_INPUT, (server, player, handler, buf, sender) -> {
+            int action = buf.readInt(); // 0 = A (Left), 1 = D (Right), 2 = LMB (Smash)
+            server.execute(() -> VehicleHijackHandler.handleInput(player, action));
+        });
     }
 
     public static void syncPlayerState(ServerPlayerEntity player, boolean triggerMaskAnim) {
@@ -124,5 +139,18 @@ public class ModPackets {
         buf.writeBoolean(atStation);
         buf.writeInt(actNumber);
         ServerPlayNetworking.send(player, S2C_CAMPAIGN_HUD, buf);
+    }
+
+    public static void sendHijackQte(ServerPlayerEntity player, boolean active, int phase,
+                                     float balancePos, float progress, int smashHits, int smashNeeded, boolean isBike) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBoolean(active);
+        buf.writeInt(phase);
+        buf.writeFloat(balancePos);
+        buf.writeFloat(progress);
+        buf.writeInt(smashHits);
+        buf.writeInt(smashNeeded);
+        buf.writeBoolean(isBike);
+        ServerPlayNetworking.send(player, S2C_HIJACK_QTE, buf);
     }
 }

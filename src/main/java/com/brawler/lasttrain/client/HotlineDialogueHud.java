@@ -62,17 +62,11 @@ public class HotlineDialogueHud {
     public static void advanceOrClose() {
         if (!isActive()) return;
         Line line = QUEUE.get(currentIndex);
-        if (revealedChars < line.text.length()) {
-            revealedChars = line.text.length();
-            return;
-        }
+        if (revealedChars < line.text.length()) { revealedChars = line.text.length(); return; }
         currentIndex++;
         revealedChars = 0;
         autoCloseTicks = 0;
-        if (currentIndex >= QUEUE.size()) {
-            QUEUE.clear();
-            currentIndex = -1;
-        }
+        if (currentIndex >= QUEUE.size()) { QUEUE.clear(); currentIndex = -1; }
     }
 
     public static boolean isActive() { return currentIndex >= 0 && currentIndex < QUEUE.size(); }
@@ -114,10 +108,7 @@ public class HotlineDialogueHud {
 
         ctx.fill(x - 3 + jitterX, y - 3 + jitterY, x + boxW + 3 + jitterX, y + boxH + 3 + jitterY, accent);
         ctx.fill(x + jitterX, y + jitterY, x + boxW + jitterX, y + boxH + jitterY, 0xEE08060C);
-
-        for (int sy = y; sy < y + boxH; sy += 4) {
-            ctx.fill(x, sy, x + boxW, sy + 1, 0x20FFFFFF);
-        }
+        for (int sy = y; sy < y + boxH; sy += 4) ctx.fill(x, sy, x + boxW, sy + 1, 0x20FFFFFF);
 
         boolean mouthOpen = revealedChars < line.text.length() && (tickCounter / 3) % 2 == 0;
         Identifier portraitTex = new Identifier(LastTrainMod.MOD_ID,
@@ -127,7 +118,6 @@ public class HotlineDialogueHud {
         ctx.drawTexture(portraitTex, x + 8, y + 8, 0, 0, 58, 58, 58, 58);
 
         ctx.drawTextWithShadow(client.textRenderer, line.speaker, x + 78, y + 8, accent);
-
         String shown = line.text.substring(0, Math.min(revealedChars, line.text.length()));
         var wrapped = client.textRenderer.wrapLines(net.minecraft.text.Text.literal(shown), boxW - 88);
         int ty = y + 23;

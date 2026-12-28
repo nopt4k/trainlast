@@ -6,10 +6,10 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 
 /**
- * Reworked v2 Realistic Camera:
- * - ZERO FOV distortion and ZERO roll/tilt jerking during jumping or falling!
- * - Smooth grounded train vibration & rail-clack rhythm (silences cleanly in mid-air & at rest stops)
- * - Crisp punch recoil, impact shake, hit-stop and lens blood splatters
+ * v3 CameraEffects:
+ * - ZERO FOV or tilt distortion when jumping or falling!
+ * - Smoothly ZOOMS OUT camera FOV (+19 deg) during 3D Mask inspect & equip so the hands never block the screen!
+ * - Adds subtle balance-lean tilt during Phase 1 of the Vehicle Hijack QTE!
  */
 public class CameraEffects {
     private static float shakeIntensity = 0.0f;
@@ -18,6 +18,7 @@ public class CameraEffects {
     private static float smoothRoll = 0.0f;
     private static float prevYaw = 0.0f;
     private static float smoothBeastFov = 0.0f;
+    private static float smoothMaskFov = 0.0f;
     public static int hitStopTicks = 0;
     public static float lensBloodAlpha = 0.0f;
     private static float time = 0.0f;
@@ -37,15 +38,19 @@ public class CameraEffects {
         rollKick *= 0.74f;
         if (hitStopTicks > 0) hitStopTicks--;
         if (lensBloodAlpha > 0) lensBloodAlpha = Math.max(0.0f, lensBloodAlpha - 0.008f);
+
         float targetBeastFov = ClientState.isBeastMode() ? 4.0f : 0.0f;
-        smoothBeastFov = MathHelper.lerp(0.1f, smoothBeastFov, targetBeastFov);
+        smoothBeastFov = MathHelper.lerp(0.10f, smoothBeastFov, targetBeastFov);
+
+        // Smooth camera ZOOM OUT (+19 deg FOV) while inspecting/putting on 3D Mask!
+        float targetMaskFov = (ClientState.maskAnimTicks > 4) ? 19.0f : 0.0f;
+        smoothMaskFov = MathHelper.lerp(0.16f, smoothMaskFov, targetMaskFov);
     }
 
     public static void applyToView(MatrixStack matrices, float tickDelta) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null) return;
 
-        // Completely stabilize camera while jumping or falling!
         boolean grounded = client.player.isOnGround();
         float yawDelta = MathHelper.wrapDegrees(client.player.getYaw(tickDelta) - prevYaw);
         prevYaw = client.player.getYaw(tickDelta);
@@ -54,32 +59,31 @@ public class CameraEffects {
         float trainShakeX = 0.0f;
         float trainShakeY = 0.0f;
 
-        if (grounded) {
-            float strafeTilt = -client.player.sidewaysSpeed * 2.4f;
-            float turnTilt = MathHelper.clamp(yawDelta * 0.10f, -2.5f, 2.5f);
+        if (ClientState.hijackActive && ClientState.hijackPhase == 1) {
+            // Visual lean feedback while balancing on top of a speeding bike/car!
+            targetRoll = ClientState.hijackBalancePos * 10.0f;
+        } else if (grounded) {
+            float strafeTilt = -client.player.sidewaysSpeed * 2.2f;
+            float turnTilt = MathHelper.clamp(yawDelta * 0.09f, -2.2f, 2.2f);
             targetRoll = strafeTilt + turnTilt;
 
-            float rumble = ClientState.trainSpeed * 0.30f;
-            float railJolt = (ClientState.trainSpeed > 0.25f && ((int) (time * 20) % 24 == 0)) ? 0.35f : 0.0f;
-            trainShakeX = (float) Math.sin(time * 28.0f) * (rumble * 0.35f + railJolt);
-            trainShakeY = (float) Math.cos(time * 36.0f) * (rumble * 0.28f + railJolt * 0.5f);
+            float rumble = ClientState.trainSpeed * 0.28f;
+            float railJolt = (ClientState.trainSpeed > 0.25f && ((int) (time * 20) % 24 == 0)) ? 0.32f : 0.0f;
+            trainShakeX = (float) Math.sin(time * 28.0f) * (rumble * 0.32f + railJolt);
+            trainShakeY = (float) Math.cos(time * 36.0f) * (rumble * 0.26f + railJolt * 0.45f);
         }
 
-        // Smooth decay to 0 while airborne so jumps/falls NEVER tilt the screen!
-        smoothRoll = MathHelper.lerp(grounded ? 0.16f : 0.28f, smoothRoll, targetRoll);
+        smoothRoll = MathHelper.lerp((grounded || ClientState.hijackActive) ? 0.16f : 0.30f, smoothRoll, targetRoll);
 
-        float randShakeX = (float) Math.sin(time * 70.0f) * shakeIntensity * 1.4f;
-        float randShakeZ = (float) Math.cos(time * 58.0f) * shakeIntensity * 1.6f;
+        float randShakeX = (float) Math.sin(time * 70.0f) * shakeIntensity * 1.35f;
+        float randShakeZ = (float) Math.cos(time * 58.0f) * shakeIntensity * 1.55f;
 
-        float totalRoll = smoothRoll + rollKick + randShakeZ + trainShakeX;
-        float totalPitch = pitchKick + randShakeX + trainShakeY;
-
-        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(totalRoll));
-        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(totalPitch));
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(smoothRoll + rollKick + randShakeZ + trainShakeX));
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(pitchKick + randShakeX + trainShakeY));
     }
 
     public static double modifyFov(double baseFov) {
-        // ZERO FOV change when jumping, falling, or sprinting — only gentle Beast Mode boost!
-        return baseFov + smoothBeastFov;
+        // ZERO jump/fall FOV wobble; smooth zoom-out during 3D Mask inspect/equip!
+        return baseFov + smoothBeastFov + smoothMaskFov;
     }
 }

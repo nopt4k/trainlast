@@ -12,38 +12,38 @@ public enum InjuryType {
     BROKEN_NOSE(3, HitZone.HEAD, true, "Сломанный нос"),
     SPLIT_LIP(4, HitZone.HEAD, false, "Разбитая губа"),
     KNOCKED_TEETH(5, HitZone.HEAD, true, "Выбитые зубы"),
-    DISLOCATED_JAW(6, HitZone.HEAD, true, "Вывихнутая челюсть"),
-    CRACKED_HELMET(7, HitZone.HEAD, false, "Сорванный/треснутый шлем"),
-    WALL_SLAM_SCAR(8, HitZone.HEAD, true, "Кровавый след на лбу"),
+    DISLOCATED_JAW(6, HitZone.HEAD, true, "Открытый перелом челюсти"),
+    CRACKED_HELMET(7, HitZone.HEAD, false, "Сорванный шлем"),
+    WALL_SLAM_SCAR(8, HitZone.HEAD, true, "Проломленный лоб"),
     TORN_EAR(9, HitZone.HEAD, false, "Рваное ухо"),
 
     // TORSO, BACK & NECK (10..17)
-    SOLAR_PLEXUS_BRUISE(10, HitZone.TORSO, false, "Удар в солнечное сплетение"),
-    BROKEN_RIBS(11, HitZone.TORSO, true, "Сломанные рёбра"),
-    CHEST_SLASH(12, HitZone.TORSO, false, "Глубокий порез на груди"),
+    SOLAR_PLEXUS_BRUISE(10, HitZone.TORSO, false, "Разрыв мышц живота"),
+    BROKEN_RIBS(11, HitZone.TORSO, true, "Выпирающие сломанные рёбра"),
+    CHEST_SLASH(12, HitZone.TORSO, false, "Глубокая рваная рана груди"),
     SHATTERED_ARMOR(13, HitZone.TORSO, false, "Пробитая броня"),
     PIPE_BURN(14, HitZone.TORSO, false, "Ожог от горячей бочки"),
     CHOKE_MARKS(15, HitZone.TORSO, false, "Следы захвата на шее"),
-    GLASS_BACK_CUTS(16, HitZone.TORSO, false, "Порезы спины от стекла"),
-    INTERNAL_BLEEDING(17, HitZone.TORSO, true, "Внутреннее кровотечение"),
+    GLASS_BACK_CUTS(16, HitZone.TORSO, false, "Осколки стекла в спине"),
+    INTERNAL_BLEEDING(17, HitZone.TORSO, true, "Разрыв грудной клетки"),
 
     // ARMS & SHOULDERS (18..24)
-    BLOODY_KNUCKLES(18, HitZone.RIGHT_ARM, false, "Сбитые костяшки"),
+    BLOODY_KNUCKLES(18, HitZone.RIGHT_ARM, false, "Сбитые в кровь костяшки"),
     DISLOCATED_SHOULDER(19, HitZone.LEFT_ARM, true, "Вывихнутое плечо"),
-    BROKEN_FOREARM(20, HitZone.RIGHT_ARM, true, "Перелом предплечья"),
+    BROKEN_FOREARM(20, HitZone.RIGHT_ARM, true, "Открытый перелом предплечья"),
     BICEP_HEMATOMA(21, HitZone.LEFT_ARM, false, "Гематома на бицепсе"),
-    TORN_BLOODY_SLEEVE(22, HitZone.RIGHT_ARM, false, "Рваный рукав в крови"),
-    BROKEN_WRIST(23, HitZone.RIGHT_ARM, true, "Сломанная кисть"),
-    SCRAPED_ELBOW(24, HitZone.LEFT_ARM, false, "Отбитый локоть"),
+    TORN_BLOODY_SLEEVE(22, HitZone.RIGHT_ARM, false, "Рваный окровавленный рукав"),
+    BROKEN_WRIST(23, HitZone.RIGHT_ARM, true, "Выпирающая кость запястья"),
+    SCRAPED_ELBOW(24, HitZone.LEFT_ARM, false, "Разбитый локоть"),
 
     // LEGS & KNEES (25..31)
-    DISLOCATED_KNEE(25, HitZone.LEGS, true, "Выбитое колено"),
+    DISLOCATED_KNEE(25, HitZone.LEGS, true, "Вывернутое колено"),
     THIGH_HEMATOMA(26, HitZone.LEGS, false, "Гематома на бедре"),
-    BROKEN_SHIN(27, HitZone.LEGS, true, "Перелом голени"),
-    TORN_KNEE_PANTS(28, HitZone.LEGS, false, "Содранное колено"),
+    BROKEN_SHIN(27, HitZone.LEGS, true, "Открытый перелом голени"),
+    TORN_KNEE_PANTS(28, HitZone.LEGS, false, "Содранная плоть на колене"),
     ROAD_RASH(29, HitZone.LEGS, false, "Рана от колёс и шпал"),
-    WOOD_SPLINTERS(30, HitZone.LEGS, false, "Осколки ящика в ноге"),
-    SPRAINED_ANKLE(31, HitZone.LEGS, true, "Подвёрнутая лодыжка");
+    WOOD_SPLINTERS(30, HitZone.LEGS, false, "Щепки в ноге"),
+    SPRAINED_ANKLE(31, HitZone.LEGS, true, "Сломанная лодыжка");
 
     public final int bit;
     public final HitZone zone;
@@ -89,7 +89,10 @@ public enum InjuryType {
     public static boolean hasLegBreak(int mask) {
         return DISLOCATED_KNEE.isPresent(mask) || BROKEN_SHIN.isPresent(mask) || SPRAINED_ANKLE.isPresent(mask);
     }
+    public static boolean hasRibBreak(int mask) {
+        return BROKEN_RIBS.isPresent(mask) || INTERNAL_BLEEDING.isPresent(mask);
+    }
     public static boolean hasJawBreak(int mask) {
-        return DISLOCATED_JAW.isPresent(mask) || BROKEN_NOSE.isPresent(mask);
+        return DISLOCATED_JAW.isPresent(mask) || BROKEN_NOSE.isPresent(mask) || WALL_SLAM_SCAR.isPresent(mask);
     }
 }
