@@ -247,7 +247,7 @@ public class RaiderEntity extends HostileEntity implements GeoEntity {
         controllers.add(new AnimationController<>(this, "main_controller", 2, this::predicate));
     }
 
-    private PlayState predicate(AnimationState<RaiderEntity> state) {
+    private PlayState predicate(software.bernie.geckolib.core.animation.AnimationState<RaiderEntity> state) {
         if (this.isStaggered()) {
             state.getController().setAnimation(RawAnimation.begin().thenLoop("stagger"));
             return PlayState.CONTINUE;
