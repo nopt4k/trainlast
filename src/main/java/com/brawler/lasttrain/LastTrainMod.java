@@ -30,13 +30,11 @@ public class LastTrainMod implements ModInitializer {
         ModPackets.registerServerReceivers();
         ModCommands.init();
 
-        // Auto-spawn EVERY joining player directly ON THE TRAIN in the Wasteland Dimension!
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayerEntity player = handler.getPlayer();
             server.execute(() -> TrainWorldManager.ensurePlayerOnTrain(server, player, true));
         });
 
-        // Keep respawning players ON THE TRAIN!
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             if (newPlayer.getServer() != null) {
                 TrainWorldManager.ensurePlayerOnTrain(newPlayer.getServer(), newPlayer, false);
@@ -52,7 +50,6 @@ public class LastTrainMod implements ModInitializer {
             }
         });
 
-        // 1.20.1-compatible ALLOW_DAMAGE for mask cracking & camera punch feedback
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (entity instanceof ServerPlayerEntity sp && amount > 1.5f) {
                 PlayerCombatState st = PlayerCombatState.get(sp);
