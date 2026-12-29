@@ -2,23 +2,17 @@
   "schemaVersion": 1,
   "id": "lasttrain",
   "version": "${version}",
-  "name": "Last Train Brawler v3",
-  "description": "Постапокалиптический бронепоезд в пустоши: реалистичные 3D-враги с 3D-переломами и выпирающими костями, падение на пол перед добиванием, 3D-маски с отдалением камеры, огромные байки и машины с мини-игрой захвата A/D + ЛКМ.",
+  "name": "Last Train Brawler v4",
+  "description": "Постапокалиптический бронепоезд: меняющиеся биомы, реалистичные люди-NPC, крики боли, кулаки/кастеты/биты/ножи с 21 добиванием, удушение и сворачивание шеи, отползающие и молящие о пощаде враги, реалистичные 3D-кости и gore.",
   "authors": ["LastTrainTeam"],
   "contact": {},
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
-    "main": [
-      "com.brawler.lasttrain.LastTrainMod"
-    ],
-    "client": [
-      "com.brawler.lasttrain.LastTrainClient"
-    ]
+    "main": ["com.brawler.lasttrain.LastTrainMod"],
+    "client": ["com.brawler.lasttrain.LastTrainClient"]
   },
-  "mixins": [
-    "lasttrain.mixins.json"
-  ],
+  "mixins": ["lasttrain.mixins.json"],
   "depends": {
     "fabricloader": ">=0.15.0",
     "minecraft": "~1.20.1",

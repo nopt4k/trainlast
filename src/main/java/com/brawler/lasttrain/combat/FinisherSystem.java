@@ -26,13 +26,15 @@ public class FinisherSystem {
     public static class ActiveFinisher {
         public final LivingEntity target;
         public final FinisherType type;
+        public final MeleeWeaponStyle style;
         public final BlockPos envPos;
         public final boolean onGround;
         public int ticksElapsed = 0;
 
-        public ActiveFinisher(LivingEntity target, FinisherType type, BlockPos envPos, boolean onGround) {
+        public ActiveFinisher(LivingEntity target, FinisherType type, MeleeWeaponStyle style, BlockPos envPos, boolean onGround) {
             this.target = target;
             this.type = type;
+            this.style = style;
             this.envPos = envPos;
             this.onGround = onGround;
         }
@@ -44,14 +46,13 @@ public class FinisherSystem {
 
     public static void tryExecuteNearby(ServerPlayerEntity player) {
         if (isInFinisher(player)) return;
-        // Prioritize DOWNED enemies lying on the floor first, then low-HP/staggered enemies!
         LivingEntity target = player.getWorld().getEntitiesByClass(LivingEntity.class,
-                        player.getBoundingBox().expand(3.8),
-                        e -> CombatSystem.isValidTarget(player, e) && e.distanceTo(player) <= 3.7)
+                        player.getBoundingBox().expand(4.5),
+                        e -> CombatSystem.isValidTarget(player, e) && e.distanceTo(player) <= 4.3)
                 .stream()
                 .filter(e -> {
                     boolean downed = (e instanceof RaiderEntity r && r.isDowned());
-                    boolean lowHp = e.getHealth() <= e.getMaxHealth() * 0.45f;
+                    boolean lowHp = e.getHealth() <= e.getMaxHealth() * 0.55f;
                     boolean staggered = (e instanceof RaiderEntity r && r.isStaggered());
                     return downed || lowHp || staggered;
                 })
@@ -60,26 +61,44 @@ public class FinisherSystem {
                 .orElse(null);
 
         if (target == null) {
-            player.sendMessage(Text.literal("§7Избей врага пока он не упадёт на пол, затем жми §c[F]§7!"), true);
+            player.sendMessage(Text.literal("§7Ослабь врага (≤55% HP) или повали на пол, затем жми §c[X]§7 или §c[ПКМ]§7!"), true);
             return;
         }
         startFinisher(player, target, null);
     }
 
     public static void startFinisher(ServerPlayerEntity player, LivingEntity target, FinisherType forcedType) {
+        if (isInFinisher(player)) return;
         boolean isDowned = (target instanceof RaiderEntity r && r.isDowned());
+        MeleeWeaponStyle style = MeleeWeaponStyle.fromStack(player.getMainHandStack());
         BlockPos envPos = null;
         FinisherType chosen = forcedType;
 
         if (chosen == null) {
-            if (isDowned) {
-                // Ground-specific brutal finishers when enemy is lying on the floor!
+            // 1. Weapon-specific brutal finishers for Knuckles, Spiked Bat & Knife!
+            if (style == MeleeWeaponStyle.KNUCKLES) {
+                FinisherType[] pool = isDowned
+                        ? new FinisherType[]{FinisherType.KNUCKLE_SKULL_CRUSH, FinisherType.KNUCKLE_RIB_SHATTER}
+                        : new FinisherType[]{FinisherType.KNUCKLE_SKULL_CRUSH, FinisherType.KNUCKLE_RIB_SHATTER, FinisherType.KNUCKLE_JAW_RIP};
+                chosen = pool[RNG.nextInt(pool.length)];
+            } else if (style == MeleeWeaponStyle.BAT) {
+                FinisherType[] pool = isDowned
+                        ? new FinisherType[]{FinisherType.BAT_SKULL_CAVE, FinisherType.BAT_KNEECAP_EXECUTION}
+                        : new FinisherType[]{FinisherType.BAT_HOME_RUN, FinisherType.BAT_SKULL_CAVE, FinisherType.BAT_KNEECAP_EXECUTION};
+                chosen = pool[RNG.nextInt(pool.length)];
+            } else if (style == MeleeWeaponStyle.KNIFE) {
+                FinisherType[] pool = isDowned
+                        ? new FinisherType[]{FinisherType.KNIFE_FRENZY_STABS, FinisherType.KNIFE_SKULL_IMPALE}
+                        : new FinisherType[]{FinisherType.KNIFE_THROAT_SLIT, FinisherType.KNIFE_FRENZY_STABS, FinisherType.KNIFE_SKULL_IMPALE};
+                chosen = pool[RNG.nextInt(pool.length)];
+            } else if (isDowned) {
                 FinisherType[] groundPool = {
                         FinisherType.GROUND_POUND, FinisherType.CURB_STOMP,
-                        FinisherType.BRUTAL_HOOK_COMBO, FinisherType.NECK_SNAP_SLAM
+                        FinisherType.BRUTAL_HOOK_COMBO, FinisherType.SPINE_SLAM
                 };
                 chosen = groundPool[RNG.nextInt(groundPool.length)];
             } else {
+                // Environment check for bare-hand finishers
                 BlockPos center = target.getBlockPos();
                 outer:
                 for (int dx = -2; dx <= 2; dx++) {
@@ -105,7 +124,7 @@ public class FinisherSystem {
                 if (chosen == null) {
                     FinisherType[] standard = {
                             FinisherType.GROUND_POUND, FinisherType.UPPERCUT_LAUNCH,
-                            FinisherType.CLINCH_KNEE_BARRAGE, FinisherType.NECK_SNAP_SLAM,
+                            FinisherType.CLINCH_KNEE_BARRAGE, FinisherType.SPINE_SLAM,
                             FinisherType.BRUTAL_HOOK_COMBO, FinisherType.CURB_STOMP
                     };
                     chosen = standard[RNG.nextInt(standard.length)];
@@ -113,15 +132,16 @@ public class FinisherSystem {
             }
         }
 
-        // Force downed pose for ground finishers so you literally beat them on the floor!
-        if (target instanceof RaiderEntity r && (chosen == FinisherType.GROUND_POUND || chosen == FinisherType.CURB_STOMP)) {
+        if (target instanceof RaiderEntity r && chosen.groundFinisher) {
             r.enterDownedState();
             isDowned = true;
         }
 
-        ACTIVE.put(player.getUuid(), new ActiveFinisher(target, chosen, envPos, isDowned));
+        ACTIVE.put(player.getUuid(), new ActiveFinisher(target, chosen, style, envPos, isDowned));
         if (target instanceof MobEntity mob) mob.setAiDisabled(true);
         player.setInvulnerable(true);
+        VoiceSoundEffects.playAgonyScream((ServerWorld) player.getWorld(), target);
+        ModPackets.sendFinisherAnim(player, true, style.id, true);
         player.sendMessage(Text.literal("§4§l[ДОБИВАНИЕ] §c" + chosen.ruLabel), true);
     }
 
@@ -133,7 +153,10 @@ public class FinisherSystem {
             ActiveFinisher af = entry.getValue();
 
             if (player == null || !player.isAlive() || af.target == null || !af.target.isAlive()) {
-                if (player != null) player.setInvulnerable(false);
+                if (player != null) {
+                    player.setInvulnerable(false);
+                    ModPackets.sendFinisherAnim(player, false, 0, false);
+                }
                 if (af.target instanceof MobEntity mob) mob.setAiDisabled(false);
                 it.remove();
                 continue;
@@ -142,31 +165,45 @@ public class FinisherSystem {
             ServerWorld sw = (ServerWorld) player.getWorld();
             af.ticksElapsed++;
 
-            Vec3d look = player.getRotationVec(1.0f).normalize();
+            Vec3d flatLook = new Vec3d(player.getRotationVec(1.0f).x, 0, player.getRotationVec(1.0f).z);
+            if (flatLook.lengthSquared() < 0.001) flatLook = new Vec3d(0, 0, 1);
+            flatLook = flatLook.normalize();
+
             if (af.onGround) {
-                // Player stands/kneels right over the downed enemy looking down at their face!
-                Vec3d over = af.target.getPos().subtract(new Vec3d(look.x, 0, look.z).normalize().multiply(0.75));
-                player.refreshPositionAndAngles(over.x, af.target.getY(), over.z, player.getYaw(), 52.0f);
+                Vec3d over = af.target.getPos().subtract(flatLook.multiply(0.75));
+                player.refreshPositionAndAngles(over.x, af.target.getY(), over.z, player.getYaw(), 50.0f);
                 af.target.setVelocity(Vec3d.ZERO);
             } else {
-                Vec3d targetPos = player.getPos().add(look.multiply(1.15));
+                Vec3d targetPos = player.getPos().add(flatLook.multiply(1.15));
                 af.target.refreshPositionAndAngles(targetPos.x, player.getY(), targetPos.z, player.getYaw() + 180.0f, 0.0f);
                 af.target.setVelocity(Vec3d.ZERO);
             }
 
+            // Brutal rhythmic impact beats synced with first-person weapon/fist swing!
             if (af.ticksElapsed % 8 == 0 && af.ticksElapsed < af.type.durationTicks) {
                 double hitY = af.onGround ? 0.35 : 1.35;
-                CombatSystem.spawnBloodSpray(sw, af.target.getPos().add(0, hitY, 0), look, 26);
-                sw.playSound(null, af.target.getBlockPos(), SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 1.2f, 0.68f);
+                if (af.style == MeleeWeaponStyle.KNIFE) {
+                    CombatSystem.spawnArterialFountain(sw, af.target.getPos().add(0, hitY, 0), flatLook, 28);
+                    sw.playSound(null, af.target.getBlockPos(), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, SoundCategory.PLAYERS, 1.25f, 1.45f);
+                } else if (af.style == MeleeWeaponStyle.BAT) {
+                    CombatSystem.spawnBloodSpray(sw, af.target.getPos().add(0, hitY, 0), flatLook, 30);
+                    sw.playSound(null, af.target.getBlockPos(), SoundEvents.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, SoundCategory.PLAYERS, 1.3f, 0.68f);
+                } else {
+                    CombatSystem.spawnBloodSpray(sw, af.target.getPos().add(0, hitY, 0), flatLook, 28);
+                    sw.playSound(null, af.target.getBlockPos(), SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 1.2f, 0.68f);
+                }
+                VoiceSoundEffects.playPainScream(sw, af.target, true, af.style == MeleeWeaponStyle.KNIFE);
                 if (af.target instanceof RaiderEntity r) {
                     r.applyLocalHit(HitZone.HEAD, af.type.signatureInjury, (af.ticksElapsed % 16 == 0) ? 1.0f : -1.0f, true);
                 }
-                ModPackets.sendCameraImpulse(player, 1.0f, -5.5f, (af.ticksElapsed % 16 == 0) ? 4.8f : -4.8f, 2, 0.55f);
+                ModPackets.sendFinisherAnim(player, true, af.style.id, true);
+                ModPackets.sendCameraImpulse(player, 1.05f, -5.8f, (af.ticksElapsed % 16 == 0) ? 5.2f : -5.2f, 2, 0.58f);
             }
 
             if (af.ticksElapsed >= af.type.durationTicks) {
                 finishKill(player, af, sw);
                 player.setInvulnerable(false);
+                ModPackets.sendFinisherAnim(player, false, 0, false);
                 it.remove();
             }
         }
@@ -174,7 +211,8 @@ public class FinisherSystem {
 
     private static void finishKill(ServerPlayerEntity player, ActiveFinisher af, ServerWorld sw) {
         CombatSystem.playBoneCrunch(sw, af.target);
-        CombatSystem.spawnBloodSpray(sw, af.target.getPos().add(0, af.onGround ? 0.35 : 1.4, 0), player.getRotationVec(1.0f), 55);
+        VoiceSoundEffects.playDeathScream(sw, af.target);
+        CombatSystem.spawnArterialFountain(sw, af.target.getPos().add(0, af.onGround ? 0.35 : 1.4, 0), player.getRotationVec(1.0f), 48);
         CombatSystem.placeBloodDecal(sw, af.target.getBlockPos());
 
         if (af.envPos != null) {
@@ -190,19 +228,19 @@ public class FinisherSystem {
         }
 
         if (af.target instanceof RaiderEntity r) {
-            r.setDismemberFlag(0); // Pops out 3D gore neck stump & hides crushed skull!
+            r.setDismemberFlag(0); // Exposes 3D spine neck stump on brutal head-crush kill!
         }
 
         af.target.timeUntilRegen = 0;
         af.target.damage(player.getDamageSources().playerAttack(player), 250.0f);
         PlayerCombatState st = PlayerCombatState.get(player);
-        st.adrenaline = Math.min(100.0f, st.adrenaline + 32.0f);
+        st.adrenaline = Math.min(100.0f, st.adrenaline + 34.0f);
         st.knuckleBlood = 1.0f;
         st.totalBonesBroken += 2;
         st.totalKills++;
         player.heal(3.0f);
 
-        ModPackets.sendCameraImpulse(player, 1.35f, -7.5f, 6.0f, 3, 0.85f);
+        ModPackets.sendCameraImpulse(player, 1.4f, -7.8f, 6.5f, 3, 0.88f);
         ModPackets.syncPlayerState(player, false);
 
         if (st.totalKills > 0 && st.totalKills % 12 == 0) {

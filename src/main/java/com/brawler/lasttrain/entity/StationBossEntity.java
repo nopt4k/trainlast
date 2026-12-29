@@ -30,20 +30,15 @@ public class StationBossEntity extends RaiderEntity {
         public final BossBar.Color color;
 
         BossKind(String ruName, double maxHp, BossBar.Color color) {
-            this.ruName = ruName;
-            this.maxHp = maxHp;
-            this.color = color;
+            this.ruName = ruName; this.maxHp = maxHp; this.color = color;
         }
     }
 
     private static final TrackedData<Integer> BOSS_KIND = DataTracker.registerData(StationBossEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Integer> PHASE = DataTracker.registerData(StationBossEntity.class, TrackedDataHandlerRegistry.INTEGER);
-
     private final ServerBossBar bossBar = new ServerBossBar(Text.literal("Босс"), BossBar.Color.RED, BossBar.Style.NOTCHED_10);
 
-    public StationBossEntity(EntityType<? extends HostileEntity> type, World world) {
-        super(type, world);
-    }
+    public StationBossEntity(EntityType<? extends HostileEntity> type, World world) { super(type, world); }
 
     public static DefaultAttributeContainer.Builder createBossAttributes() {
         return RaiderEntity.createRaiderAttributes()
@@ -101,17 +96,8 @@ public class StationBossEntity extends RaiderEntity {
         }
     }
 
-    @Override
-    public void onStartedTrackingBy(ServerPlayerEntity player) {
-        super.onStartedTrackingBy(player);
-        this.bossBar.addPlayer(player);
-    }
-
-    @Override
-    public void onStoppedTrackingBy(ServerPlayerEntity player) {
-        super.onStoppedTrackingBy(player);
-        this.bossBar.removePlayer(player);
-    }
+    @Override public void onStartedTrackingBy(ServerPlayerEntity player) { super.onStartedTrackingBy(player); this.bossBar.addPlayer(player); }
+    @Override public void onStoppedTrackingBy(ServerPlayerEntity player) { super.onStoppedTrackingBy(player); this.bossBar.removePlayer(player); }
 
     @Override
     public void onDeath(DamageSource damageSource) {
@@ -120,9 +106,7 @@ public class StationBossEntity extends RaiderEntity {
             this.bossBar.clearPlayers();
             if (getBossKind() == BossKind.IRON_WARDEN) {
                 for (var p : this.getWorld().getPlayers()) {
-                    if (p instanceof ServerPlayerEntity sp) {
-                        ModPackets.sendDialogue(sp, "finale_epilogue");
-                    }
+                    if (p instanceof ServerPlayerEntity sp) ModPackets.sendDialogue(sp, "finale_epilogue");
                 }
             }
         }

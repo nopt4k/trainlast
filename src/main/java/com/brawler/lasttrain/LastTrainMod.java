@@ -68,6 +68,6 @@ public class LastTrainMod implements ModInitializer {
             return true;
         });
 
-        LOGGER.info("LastTrainBrawler v3 initialized!");
+        LOGGER.info("LastTrainBrawler v4 initialized!");
     }
 }

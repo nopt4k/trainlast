@@ -27,6 +27,13 @@ public class ModCommands {
                         ctx.getSource().sendFeedback(() -> Text.literal("§7Кампания остановлена."), false);
                         return 1;
                     }))
+                    .then(CommandManager.literal("biome")
+                            .then(CommandManager.argument("name", StringArgumentType.word()).executes(ctx -> {
+                                ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                                WastelandBiome b = WastelandBiome.byId(StringArgumentType.getString(ctx, "name"));
+                                TrainWorldManager.setBiome((ServerWorld) p.getWorld(), b, true);
+                                return 1;
+                            })))
                     .then(CommandManager.literal("pvp").executes(ctx -> {
                         CombatSystem.friendlyFire = !CombatSystem.friendlyFire;
                         ctx.getSource().sendFeedback(() -> Text.literal(CombatSystem.friendlyFire
@@ -80,6 +87,9 @@ public class ModCommands {
                             })))
                     .then(CommandManager.literal("kit").executes(ctx -> {
                         ServerPlayerEntity p = ctx.getSource().getPlayerOrThrow();
+                        p.getInventory().offerOrDrop(new ItemStack(ModItems.SPIKED_KNUCKLES));
+                        p.getInventory().offerOrDrop(new ItemStack(ModItems.SPIKED_BAT));
+                        p.getInventory().offerOrDrop(new ItemStack(ModItems.JAGGED_MACHETE));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_ROOSTER));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_WOLF));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_WELDER));
@@ -92,7 +102,7 @@ public class ModCommands {
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.ENERGY_DRINK, 3));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.MED_BANDAGE, 4));
                         p.getInventory().offerOrDrop(new ItemStack(ModItems.RAIDER_TOKEN, 5));
-                        p.sendMessage(Text.literal("§eВыдан полный набор выжившего (7 3D-масок, цепи, еда, бинты)!"), false);
+                        p.sendMessage(Text.literal("§eВыдан полный набор: Кастет, Бита с гвоздями, Нож/Мачете, все 7 3D-масок, цепи и еда!"), false);
                         return 1;
                     }))
             );

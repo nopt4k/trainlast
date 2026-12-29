@@ -9,6 +9,7 @@ import com.brawler.lasttrain.network.ModPackets;
 import com.brawler.lasttrain.registry.ModBlocks;
 import com.brawler.lasttrain.registry.ModEntities;
 import com.brawler.lasttrain.registry.ModItems;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -53,6 +54,9 @@ public class TrainWorldManager {
     private static boolean active = false;
     private static boolean trainBuilt = false;
     private static CampaignChapter currentChapter = CampaignChapter.ACT1_DEPOT_ESCAPE;
+    private static WastelandBiome currentBiome = WastelandBiome.SCORCHED_DESERT;
+    private static int biomeSweepZ = 62; // Sweeps front-to-back repainting terrain blocks!
+    private static int biomeTimer = 0;
     private static int chapterTicks = 0;
     private static boolean atRestStop = false;
     private static int restTicks = 0;
@@ -66,8 +70,18 @@ public class TrainWorldManager {
         return (wasteland != null) ? wasteland : server.getOverworld();
     }
 
+    public static void setBiome(ServerWorld world, WastelandBiome biome, boolean announce) {
+        currentBiome = biome;
+        biomeSweepZ = 64; // Trigger smooth front-to-back ground repaint wave!
+        biomeTimer = 0;
+        if (announce) {
+            for (ServerPlayerEntity p : world.getPlayers()) {
+                p.sendMessage(Text.literal("§6§l[НОВЫЙ ЛАНДШАФТ] §eПоезд въезжает в зону: §f" + biome.ruName), false);
+            }
+        }
+    }
+
     public static void ensurePlayerOnTrain(MinecraftServer server, ServerPlayerEntity player, boolean firstJoin) {
-        // Stop vanilla pillager patrols & random mobs from spawning on the rails!
         server.getGameRules().get(GameRules.DO_MOB_SPAWNING).set(false, server);
         server.getGameRules().get(GameRules.DO_PATROL_SPAWNING).set(false, server);
 
@@ -80,7 +94,9 @@ public class TrainWorldManager {
         if (!active) {
             active = true;
             currentChapter = CampaignChapter.ACT1_DEPOT_ESCAPE;
+            currentBiome = WastelandBiome.SCORCHED_DESERT;
             chapterTicks = 0;
+            biomeTimer = 0;
             atRestStop = false;
             trainSpeed = 1.0f;
             activeEvent = RandomEvent.NONE;
@@ -96,12 +112,13 @@ public class TrainWorldManager {
         if (firstJoin) {
             if (!player.getInventory().contains(new ItemStack(ModItems.MASK_ROOSTER))) {
                 player.getInventory().offerOrDrop(new ItemStack(ModItems.MASK_ROOSTER));
+                player.getInventory().offerOrDrop(new ItemStack(ModItems.SPIKED_KNUCKLES));
                 player.getInventory().offerOrDrop(new ItemStack(ModItems.CANNED_STEW, 3));
                 player.getInventory().offerOrDrop(new ItemStack(ModItems.MED_BANDAGE, 2));
             }
             ModPackets.syncPlayerState(player, false);
             ModPackets.sendDialogue(player, currentChapter.startDialogue);
-            player.sendMessage(Text.literal("§c§l[ПОСЛЕДНИЙ ПОЕЗД v3] §fТы на борту бронепоезда! Избивай врагов до падения на пол и добивай [F]!"), false);
+            player.sendMessage(Text.literal("§c§l[ПОСЛЕДНИЙ ПОЕЗД v4] §fБей кулаками/кастетом/битой/ножом, души [G], добивай [X] или [ПКМ]!"), false);
         }
     }
 
@@ -114,6 +131,7 @@ public class TrainWorldManager {
         trainBuilt = true;
         active = true;
         currentChapter = CampaignChapter.ACT1_DEPOT_ESCAPE;
+        setBiome(world, WastelandBiome.SCORCHED_DESERT, false);
         chapterTicks = 0;
         atRestStop = false;
         trainSpeed = 1.0f;
@@ -139,6 +157,7 @@ public class TrainWorldManager {
         if (!trainBuilt) { buildMassiveSixCarTrain(world, TRAIN_ORIGIN); trainBuilt = true; }
         active = true;
         currentChapter = CampaignChapter.byNumber(chapterNum);
+        setBiome(world, currentChapter.defaultBiome, true);
         chapterTicks = 0;
         atRestStop = false;
         activeEvent = RandomEvent.NONE;
@@ -191,9 +210,16 @@ public class TrainWorldManager {
         float targetSpeed = (atRestStop || currentChapter.isFinalStation) ? 0.0f : 1.0f;
         trainSpeed += (targetSpeed - trainSpeed) * 0.05f;
 
-        // Every 20 ticks, scrub ANY vanilla Pillagers/Zombies/Skeletons standing on the rails!
         if (world.getTime() % 20 == 0) {
             scrubStrayVanillaMobsOnRails(world);
+        }
+
+        // Smooth front-to-back ground block repaint sweep whenever landscape changes!
+        if (biomeSweepZ >= -64) {
+            repaintTerrainSlice(world, biomeSweepZ);
+            repaintTerrainSlice(world, biomeSweepZ - 1);
+            repaintTerrainSlice(world, biomeSweepZ - 2);
+            biomeSweepZ -= 3;
         }
 
         if (atRestStop) {
@@ -211,34 +237,31 @@ public class TrainWorldManager {
         if (world.getTime() % 4 == 0) {
             float progress = Math.min(1.0f, (float) chapterTicks / Math.max(1, currentChapter.durationTicks));
             String status = atRestStop
-                    ? "ОСТАНОВКА: " + currentChapter.nextStopName + " (Рычаг в кабине — поехать)"
-                    : (currentChapter.isFinalStation ? "БОЙ НА ПОСЛЕДНЕЙ СТАНЦИИ" : "СКОРОСТЬ " + Math.round(trainSpeed * 115) + " КМ/Ч • " + currentChapter.nextStopName);
+                    ? "ОСТАНОВКА: " + currentChapter.nextStopName
+                    : (currentChapter.isFinalStation ? "БОЙ НА ПОСЛЕДНЕЙ СТАНЦИИ" : currentBiome.ruName + " • " + Math.round(trainSpeed * 115) + " КМ/Ч");
             for (ServerPlayerEntity p : world.getPlayers()) {
-                ModPackets.sendCampaignHud(p, currentChapter.title, status, trainSpeed, progress, activeEvent.label, atRestStop, currentChapter.act);
+                ModPackets.sendCampaignHud(p, currentChapter.title, status, trainSpeed, progress, activeEvent.label, atRestStop, currentBiome.ordinal(), currentBiome.ruName);
             }
         }
     }
 
-    /**
-     * Permanently prevents vanilla pillagers/raiders/monsters or stray mod raiders from standing idle on the rails!
-     */
+    private static void repaintTerrainSlice(ServerWorld world, int relZ) {
+        if (relZ < -64 || relZ > 64) return;
+        for (int x = -28; x <= 28; x++) {
+            if (Math.abs(x) <= 4) continue; // Keep track gravel bed untouched
+            BlockPos bp = TRAIN_ORIGIN.add(x, -1, relZ);
+            BlockState bs = ((Math.abs(x * 7 + relZ * 3) % 5) == 0) ? currentBiome.groundSecondary : currentBiome.groundPrimary;
+            world.setBlockState(bp, bs, 2);
+        }
+    }
+
     private static void scrubStrayVanillaMobsOnRails(ServerWorld world) {
         Box wideArea = new Box(TRAIN_ORIGIN.add(-90, -4, -120), TRAIN_ORIGIN.add(90, 24, 130));
-        // Remove ANY vanilla hostile or patrol entity (Pillagers, Zombies, Skeletons, etc.)
-        for (HostileEntity h : world.getEntitiesByClass(HostileEntity.class, wideArea,
-                e -> !(e instanceof RaiderEntity))) {
-            h.discard();
-        }
-        for (PatrolEntity p : world.getEntitiesByClass(PatrolEntity.class, wideArea, e -> true)) {
-            p.discard();
-        }
-        // Also clean up any mod RaiderEntity stranded outside train bounds (ahead of locomotive or far behind)
+        for (HostileEntity h : world.getEntitiesByClass(HostileEntity.class, wideArea, e -> !(e instanceof RaiderEntity))) h.discard();
+        for (PatrolEntity p : world.getEntitiesByClass(PatrolEntity.class, wideArea, e -> true)) p.discard();
         if (!atRestStop && !currentChapter.isFinalStation) {
             for (RaiderEntity r : world.getEntitiesByClass(RaiderEntity.class, wideArea, e -> !(e instanceof StationBossEntity))) {
-                boolean wayOutOfBounds = r.getZ() > TRAIN_ORIGIN.getZ() + 58.0
-                        || r.getZ() < TRAIN_ORIGIN.getZ() - 62.0
-                        || Math.abs(r.getX() - TRAIN_ORIGIN.getX()) > 24.0;
-                if (wayOutOfBounds) {
+                if (r.getZ() > TRAIN_ORIGIN.getZ() + 58.0 || r.getZ() < TRAIN_ORIGIN.getZ() - 62.0 || Math.abs(r.getX() - TRAIN_ORIGIN.getX()) > 24.0) {
                     r.discard();
                 }
             }
@@ -248,7 +271,7 @@ public class TrainWorldManager {
     private static void applyMovingGroundPhysics(ServerWorld world) {
         for (ServerPlayerEntity p : world.getPlayers()) {
             if (p.isCreative() || p.isSpectator()) continue;
-            if (VehicleHijackHandler.isInMiniGame(p)) continue; // Riding a bike/car during QTE!
+            if (VehicleHijackHandler.isInMiniGame(p)) continue;
             PlayerCombatState st = PlayerCombatState.get(p);
             if (st.bounceBackTicks > 0) continue;
 
@@ -261,13 +284,11 @@ public class TrainWorldManager {
                 Vec3d v = p.getVelocity();
                 p.setVelocity(v.x * 0.7, Math.max(v.y, 0.14), -1.65 * trainSpeed);
                 p.velocityModified = true;
-
                 if (world.getTime() % 8 == 0) {
                     p.damage(world.getDamageSources().flyIntoWall(), 3.0f);
                     world.spawnParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, p.getX(), p.getY() + 0.2, p.getZ(), 6, 0.3, 0.1, 0.3, 0.04);
                     p.sendMessage(Text.literal("§4§l[ОПАСНОСТЬ] §cПоезд летит на скорости! Возвращайся на борт!"), true);
                 }
-
                 if (p.getZ() < TRAIN_ORIGIN.getZ() - 74.0) {
                     p.damage(world.getDamageSources().flyIntoWall(), 4.0f);
                     p.teleport(world, TRAIN_ORIGIN.getX() + 0.5, TRAIN_ORIGIN.getY() + 2.2, TRAIN_ORIGIN.getZ() - 48.0, 0.0f, 0.0f);
@@ -276,7 +297,6 @@ public class TrainWorldManager {
             }
         }
 
-        // Sweep any fallen raiders off the rails & discard them cleanly behind the train
         Box trackArea = new Box(TRAIN_ORIGIN.add(-30, -2, -80), TRAIN_ORIGIN.add(30, 4, 70));
         List<RaiderEntity> fallen = world.getEntitiesByClass(RaiderEntity.class, trackArea, r -> {
             if (r instanceof StationBossEntity) return false;
@@ -289,16 +309,24 @@ public class TrainWorldManager {
         for (RaiderEntity r : fallen) {
             r.setVelocity(r.getVelocity().x * 0.5, 0.14, -2.1 * trainSpeed);
             r.velocityModified = true;
-            if (r.getZ() < TRAIN_ORIGIN.getZ() - 60.0) {
-                r.discard();
-            } else if (world.getTime() % 8 == 0) {
-                r.damage(world.getDamageSources().flyIntoWall(), 6.0f);
-            }
+            if (r.getZ() < TRAIN_ORIGIN.getZ() - 60.0) r.discard();
+            else if (world.getTime() % 8 == 0) r.damage(world.getDamageSources().flyIntoWall(), 6.0f);
         }
     }
 
     private static void tickMovingTrain(ServerWorld world) {
         chapterTicks++;
+        biomeTimer++;
+
+        // Automatically transition to a new landscape biome every 65 seconds!
+        if (biomeTimer >= 20 * 65) {
+            setBiome(world, currentBiome.next(), true);
+        }
+
+        // Gently advance time of day so sunset/night/dawn shift across the journey
+        if (world.getTime() % 2 == 0) {
+            world.setTimeOfDay((world.getTimeOfDay() + 3) % 24000);
+        }
 
         if (world.getTime() % 2 == 0) {
             world.spawnParticles(ParticleTypes.LARGE_SMOKE,
@@ -308,26 +336,29 @@ public class TrainWorldManager {
                     TRAIN_ORIGIN.getX() + 0.5, TRAIN_ORIGIN.getY() + 7.0, TRAIN_ORIGIN.getZ() + 50.5,
                     2, 0.2, 0.2, 0.3, 0.02);
 
+            // Biome-specific atmospheric particles rushing past!
+            var atmParticle = switch (currentBiome) {
+                case NUCLEAR_WINTER -> ParticleTypes.SNOWFLAKE;
+                case TOXIC_INDUSTRIAL -> ParticleTypes.SPORE_BLOSSOM_AIR;
+                case DEAD_CITY -> ParticleTypes.WHITE_ASH;
+                default -> ParticleTypes.ASH;
+            };
             for (ServerPlayerEntity p : world.getPlayers()) {
                 for (int i = 0; i < 4; i++) {
-                    double side = RNG.nextBoolean() ? (6.5 + RNG.nextDouble() * 8.0) : -(6.5 + RNG.nextDouble() * 8.0);
+                    double side = RNG.nextBoolean() ? (6.0 + RNG.nextDouble() * 9.0) : -(6.0 + RNG.nextDouble() * 9.0);
                     double pz = p.getZ() + 18.0 + RNG.nextDouble() * 14.0;
-                    double py = TRAIN_ORIGIN.getY() + 0.5 + RNG.nextDouble() * 5.0;
-                    world.spawnParticles(ParticleTypes.ASH, TRAIN_ORIGIN.getX() + side, py, pz, 1, 0, 0, -1.8, 0.4);
+                    double py = TRAIN_ORIGIN.getY() + 0.8 + RNG.nextDouble() * 5.5;
+                    world.spawnParticles(atmParticle, TRAIN_ORIGIN.getX() + side, py, pz, 1, 0, 0, -1.6, 0.35);
                 }
             }
         }
 
         if (world.getTime() % 24 == 0 || world.getTime() % 24 == 5) {
-            for (ServerPlayerEntity p : world.getPlayers()) {
-                p.playSound(SoundEvents.BLOCK_ANVIL_STEP, 0.32f, 0.52f);
-            }
+            for (ServerPlayerEntity p : world.getPlayers()) p.playSound(SoundEvents.BLOCK_ANVIL_STEP, 0.30f, 0.52f);
         }
 
         int maxVehicles = 2 + world.getPlayers().size();
-        if (chapterTicks % 220 == 70) {
-            spawnPursuitVehicle(world, maxVehicles);
-        }
+        if (chapterTicks % 220 == 70) spawnPursuitVehicle(world, maxVehicles);
 
         if (activeEvent != RandomEvent.NONE) {
             eventTicks--;
@@ -348,9 +379,7 @@ public class TrainWorldManager {
             }
         }
 
-        if (chapterTicks >= currentChapter.durationTicks) {
-            enterRestStop(world);
-        }
+        if (chapterTicks >= currentChapter.durationTicks) enterRestStop(world);
     }
 
     private static void tickActiveEvent(ServerWorld world) {
@@ -362,13 +391,9 @@ public class TrainWorldManager {
                 }
             }
         } else if (activeEvent == RandomEvent.DARK_TUNNEL && world.getTime() % 15 == 0) {
-            for (ServerPlayerEntity p : world.getPlayers()) {
-                p.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 45, 0, false, false));
-            }
+            for (ServerPlayerEntity p : world.getPlayers()) p.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 45, 0, false, false));
         } else if (activeEvent == RandomEvent.UNCOUPLING && eventTicks % 100 == 0) {
-            for (ServerPlayerEntity p : world.getPlayers()) {
-                p.sendMessage(Text.literal("§c[ТРЕВОГА] §fРейдеры отцепляют хвостовую платформу! Отбей хвост поезда!"), true);
-            }
+            for (ServerPlayerEntity p : world.getPlayers()) p.sendMessage(Text.literal("§c[ТРЕВОГА] §fРейдеры отцепляют хвостовую платформу!"), true);
         }
     }
 
@@ -380,17 +405,14 @@ public class TrainWorldManager {
         for (ServerPlayerEntity p : world.getPlayers()) {
             p.playSound(SoundEvents.ENTITY_MINECART_RIDING, 1.0f, 0.5f);
             ModPackets.sendDialogue(p, currentChapter.stopDialogue);
-            p.sendMessage(Text.literal("§a§l[ОСТАНОВКА] §f" + currentChapter.nextStopName
-                    + ". Поезд остановился! Можешь выйти на перрон, поесть и поторговаться."), false);
+            p.sendMessage(Text.literal("§a§l[ОСТАНОВКА] §f" + currentChapter.nextStopName + ". Можешь выйти на перрон!"), false);
         }
     }
 
     private static void tickRestStop(ServerWorld world) {
         restTicks--;
         if (world.getTime() % 40 == 0) {
-            for (ServerPlayerEntity p : world.getPlayers()) {
-                if (p.getHealth() < p.getMaxHealth()) p.heal(1.0f);
-            }
+            for (ServerPlayerEntity p : world.getPlayers()) if (p.getHealth() < p.getMaxHealth()) p.heal(1.0f);
         }
         if (restTicks <= 0) departFromRestStop(world);
     }
@@ -400,12 +422,12 @@ public class TrainWorldManager {
         clearStationPlatform(world, TRAIN_ORIGIN);
         repairTrainWindows(world, TRAIN_ORIGIN);
         currentChapter = currentChapter.next();
+        setBiome(world, currentChapter.defaultBiome, true);
         chapterTicks = 0;
         bossSpawned = false;
 
-        if (currentChapter.isFinalStation) {
-            enterFinalStation(world);
-        } else {
+        if (currentChapter.isFinalStation) enterFinalStation(world);
+        else {
             for (ServerPlayerEntity p : world.getPlayers()) {
                 p.playSound(SoundEvents.EVENT_RAID_HORN.value(), 1.2f, 0.7f);
                 ModPackets.sendDialogue(p, currentChapter.startDialogue);
@@ -433,8 +455,7 @@ public class TrainWorldManager {
     }
 
     public static void spawnPursuitVehicle(ServerWorld world, int maxVehicles) {
-        int existing = world.getEntitiesByClass(WastelandVehicleEntity.class,
-                new Box(TRAIN_ORIGIN).expand(80), Entity::isAlive).size();
+        int existing = world.getEntitiesByClass(WastelandVehicleEntity.class, new Box(TRAIN_ORIGIN).expand(80), Entity::isAlive).size();
         if (existing >= maxVehicles) return;
 
         WastelandVehicleEntity veh = ModEntities.WASTELAND_VEHICLE.create(world);
@@ -455,7 +476,7 @@ public class TrainWorldManager {
     public static void buildMassiveSixCarTrain(ServerWorld world, BlockPos o) {
         for (int z = -60; z <= 62; z++) {
             for (int x = -12; x <= 12; x++) {
-                world.setBlockState(o.add(x, -1, z), (Math.abs(x) <= 4) ? Blocks.GRAVEL.getDefaultState() : Blocks.RED_SAND.getDefaultState());
+                world.setBlockState(o.add(x, -1, z), (Math.abs(x) <= 4) ? Blocks.GRAVEL.getDefaultState() : currentBiome.groundPrimary);
                 for (int y = 0; y <= 9; y++) world.setBlockState(o.add(x, y, z), Blocks.AIR.getDefaultState());
             }
             if (z % 2 == 0) {
@@ -470,7 +491,6 @@ public class TrainWorldManager {
             world.setBlockState(o.add(3, 0, z), Blocks.BLACKSTONE.getDefaultState());
         }
 
-        // Car 1: Tail Armored Flatbed (z = -54..-36)
         for (int z = -54; z <= -36; z++) {
             for (int x = -4; x <= 4; x++) {
                 world.setBlockState(o.add(x, 1, z), (Math.abs(x) == 4) ? Blocks.DEEPSLATE_BRICKS.getDefaultState() : Blocks.DARK_OAK_PLANKS.getDefaultState());
@@ -494,10 +514,8 @@ public class TrainWorldManager {
                 for (int x = -4; x <= 4; x++) {
                     world.setBlockState(o.add(x, 1, z), (idx == 1) ? Blocks.SPRUCE_PLANKS.getDefaultState() : Blocks.POLISHED_DEEPSLATE.getDefaultState());
                     world.setBlockState(o.add(x, 6, z), (Math.abs(x) == 4) ? Blocks.POLISHED_BLACKSTONE_SLAB.getDefaultState() : Blocks.DEEPSLATE_TILES.getDefaultState());
-
                     boolean isEndWall = (z == zStart || z == zEnd);
                     boolean isDoorway = Math.abs(x) <= 1;
-
                     if (Math.abs(x) == 4) {
                         world.setBlockState(o.add(x, 2, z), Blocks.DEEPSLATE_BRICKS.getDefaultState());
                         boolean isWin = (z > zStart + 1 && z < zEnd - 1 && (z - zStart) % 3 != 0);
@@ -520,7 +538,6 @@ public class TrainWorldManager {
         world.setBlockState(o.add(-3, 2, -28), Blocks.RED_WOOL.getDefaultState());
         world.setBlockState(o.add(-3, 2, -27), Blocks.RED_WOOL.getDefaultState());
         world.setBlockState(o.add(3, 2, -22), ModBlocks.SUPPLY_CRATE.getDefaultState());
-
         world.setBlockState(o.add(-3, 2, -6), ModBlocks.TRAIN_RADIO.getDefaultState());
         world.setBlockState(o.add(3, 3, -4), ModBlocks.TRAIN_MIRROR.getDefaultState());
         world.setBlockState(o.add(-3, 2, 0), ModBlocks.SUPPLY_CRATE.getDefaultState());
@@ -559,6 +576,14 @@ public class TrainWorldManager {
         world.setBlockState(o.add(0, 7, 50), Blocks.BLAST_FURNACE.getDefaultState());
         world.setBlockState(o.add(0, 8, 50), Blocks.IRON_BLOCK.getDefaultState());
         world.setBlockState(o.add(0, 2, 54), ModBlocks.TRAIN_THROTTLE.getDefaultState());
+
+        // Spawn Old Man Machinist NPC inside the Locomotive Cab!
+        StoryNpcEntity driver = ModEntities.STORY_NPC.create(world);
+        if (driver != null) {
+            driver.refreshPositionAndAngles(o.getX() + 2.5, o.getY() + 2.0, o.getZ() + 52.5, 180.0f, 0.0f);
+            driver.configure(StoryNpcEntity.NpcRole.OLD_MAN);
+            world.spawnEntity(driver);
+        }
     }
 
     private static void repairTrainWindows(ServerWorld world, BlockPos o) {

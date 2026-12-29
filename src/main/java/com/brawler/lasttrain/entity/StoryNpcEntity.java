@@ -28,16 +28,16 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 public class StoryNpcEntity extends PathAwareEntity implements GeoEntity {
     public enum NpcRole {
-        TRADER("Торговец в маске", "trader_greeting"),
-        WITNESS("Свидетель", "witness_vision_1"),
-        OLD_MAN("Машинист «Старик»", "intro_driver");
+        TRADER("npc_trader", "Торговец в маске", "trader_greeting"),
+        WITNESS("npc_witness", "Свидетель", "witness_vision_1"),
+        OLD_MAN("npc_oldman", "Машинист «Старик»", "intro_driver");
 
+        public final String texId;
         public final String ruName;
         public final String dialogueId;
 
-        NpcRole(String ruName, String dialogueId) {
-            this.ruName = ruName;
-            this.dialogueId = dialogueId;
+        NpcRole(String texId, String ruName, String dialogueId) {
+            this.texId = texId; this.ruName = ruName; this.dialogueId = dialogueId;
         }
     }
 
@@ -55,11 +55,7 @@ public class StoryNpcEntity extends PathAwareEntity implements GeoEntity {
                 .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.0);
     }
 
-    @Override
-    protected void initDataTracker() {
-        super.initDataTracker();
-        this.dataTracker.startTracking(ROLE, 0);
-    }
+    @Override protected void initDataTracker() { super.initDataTracker(); this.dataTracker.startTracking(ROLE, 0); }
 
     public void configure(NpcRole role) {
         this.dataTracker.set(ROLE, role.ordinal());
@@ -81,14 +77,16 @@ public class StoryNpcEntity extends PathAwareEntity implements GeoEntity {
                 ItemStack held = player.getMainHandStack();
                 if (held.isOf(ModItems.RAIDER_TOKEN)) {
                     held.decrement(1);
-                    int roll = this.random.nextInt(6);
+                    int roll = this.random.nextInt(8);
                     ItemStack reward = switch (roll) {
-                        case 0 -> new ItemStack(ModItems.CANNED_STEW, 2);
-                        case 1 -> new ItemStack(ModItems.ENERGY_DRINK, 1);
-                        case 2 -> new ItemStack(ModItems.MED_BANDAGE, 2);
-                        case 3 -> new ItemStack(ModItems.CHAIN_WRAPS, 1);
-                        case 4 -> new ItemStack(ModItems.MASK_WOLF, 1);
-                        default -> new ItemStack(ModItems.MASK_RESPIRATOR, 1);
+                        case 0 -> new ItemStack(ModItems.SPIKED_KNUCKLES, 1);
+                        case 1 -> new ItemStack(ModItems.SPIKED_BAT, 1);
+                        case 2 -> new ItemStack(ModItems.JAGGED_MACHETE, 1);
+                        case 3 -> new ItemStack(ModItems.CANNED_STEW, 2);
+                        case 4 -> new ItemStack(ModItems.ENERGY_DRINK, 1);
+                        case 5 -> new ItemStack(ModItems.MED_BANDAGE, 2);
+                        case 6 -> new ItemStack(ModItems.CHAIN_WRAPS, 1);
+                        default -> new ItemStack(ModItems.MASK_WOLF, 1);
                     };
                     player.getInventory().offerOrDrop(reward);
                     player.playSound(SoundEvents.ENTITY_VILLAGER_TRADE, 1.0f, 0.85f);
@@ -112,8 +110,5 @@ public class StoryNpcEntity extends PathAwareEntity implements GeoEntity {
         }));
     }
 
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
-    }
+    @Override public AnimatableInstanceCache getAnimatableInstanceCache() { return cache; }
 }

@@ -28,11 +28,7 @@ public class HotlineDialogueHud {
     private static int autoCloseTicks = 0;
 
     public static void startDialogue(String dialogueId) {
-        QUEUE.clear();
-        currentIndex = -1;
-        revealedChars = 0;
-        autoCloseTicks = 0;
-
+        QUEUE.clear(); currentIndex = -1; revealedChars = 0; autoCloseTicks = 0;
         MinecraftClient client = MinecraftClient.getInstance();
         Identifier resId = new Identifier(LastTrainMod.MOD_ID, "dialogues/" + dialogueId + ".json");
         Optional<Resource> opt = client.getResourceManager().getResource(resId);
@@ -42,20 +38,14 @@ public class HotlineDialogueHud {
                 JsonArray arr = root.getAsJsonArray("lines");
                 for (JsonElement el : arr) {
                     JsonObject obj = el.getAsJsonObject();
-                    String speaker = obj.get("speaker").getAsString();
-                    String portrait = obj.get("portrait").getAsString();
-                    int color = (int) Long.parseLong(obj.get("color").getAsString().replace("#", ""), 16);
-                    float pitch = obj.has("pitch") ? obj.get("pitch").getAsFloat() : 1.0f;
-                    String text = obj.get("text").getAsString();
-                    QUEUE.add(new Line(speaker, portrait, color, pitch, text));
+                    QUEUE.add(new Line(obj.get("speaker").getAsString(), obj.get("portrait").getAsString(),
+                            (int) Long.parseLong(obj.get("color").getAsString().replace("#", ""), 16),
+                            obj.has("pitch") ? obj.get("pitch").getAsFloat() : 1.0f,
+                            obj.get("text").getAsString()));
                 }
-            } catch (Exception e) {
-                LastTrainMod.LOGGER.error("Failed to load dialogue {}", dialogueId, e);
-            }
+            } catch (Exception e) { LastTrainMod.LOGGER.error("Failed to load dialogue {}", dialogueId, e); }
         }
-        if (QUEUE.isEmpty()) {
-            QUEUE.add(new Line("СВИДЕТЕЛЬ", "witness", 0xFF0055, 0.75f, "Тебе правда нравится звук ломающихся костей?"));
-        }
+        if (QUEUE.isEmpty()) QUEUE.add(new Line("СВИДЕТЕЛЬ", "witness", 0xFF0055, 0.75f, "Тебе правда нравится звук ломающихся костей?"));
         currentIndex = 0;
     }
 
@@ -63,9 +53,7 @@ public class HotlineDialogueHud {
         if (!isActive()) return;
         Line line = QUEUE.get(currentIndex);
         if (revealedChars < line.text.length()) { revealedChars = line.text.length(); return; }
-        currentIndex++;
-        revealedChars = 0;
-        autoCloseTicks = 0;
+        currentIndex++; revealedChars = 0; autoCloseTicks = 0;
         if (currentIndex >= QUEUE.size()) { QUEUE.clear(); currentIndex = -1; }
     }
 
@@ -79,10 +67,7 @@ public class HotlineDialogueHud {
             revealedChars++;
             if (revealedChars % 2 == 0) {
                 MinecraftClient client = MinecraftClient.getInstance();
-                if (client.player != null) {
-                    float jitter = (float) ((Math.random() - 0.5) * 0.16);
-                    client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.25f, line.voicePitch + jitter);
-                }
+                if (client.player != null) client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.25f, line.voicePitch + (float) ((Math.random() - 0.5) * 0.16));
             }
         } else {
             autoCloseTicks++;
@@ -93,17 +78,11 @@ public class HotlineDialogueHud {
     public static void render(DrawContext ctx, float tickDelta) {
         if (!isActive()) return;
         MinecraftClient client = MinecraftClient.getInstance();
-        int sw = client.getWindow().getScaledWidth();
-        int sh = client.getWindow().getScaledHeight();
-
+        int sw = client.getWindow().getScaledWidth(), sh = client.getWindow().getScaledHeight();
         Line line = QUEUE.get(currentIndex);
-        int boxW = Math.min(390, sw - 28);
-        int boxH = 76;
-        int x = (sw - boxW) / 2;
-        int y = sh - boxH - 36;
-
-        int jitterX = (tickCounter % 11 == 0) ? 1 : 0;
-        int jitterY = (tickCounter % 17 == 0) ? -1 : 0;
+        int boxW = Math.min(390, sw - 28), boxH = 76;
+        int x = (sw - boxW) / 2, y = sh - boxH - 36;
+        int jitterX = (tickCounter % 11 == 0) ? 1 : 0, jitterY = (tickCounter % 17 == 0) ? -1 : 0;
         int accent = 0xFF000000 | line.accentColor;
 
         ctx.fill(x - 3 + jitterX, y - 3 + jitterY, x + boxW + 3 + jitterX, y + boxH + 3 + jitterY, accent);
@@ -119,9 +98,8 @@ public class HotlineDialogueHud {
 
         ctx.drawTextWithShadow(client.textRenderer, line.speaker, x + 78, y + 8, accent);
         String shown = line.text.substring(0, Math.min(revealedChars, line.text.length()));
-        var wrapped = client.textRenderer.wrapLines(net.minecraft.text.Text.literal(shown), boxW - 88);
         int ty = y + 23;
-        for (var ordered : wrapped) {
+        for (var ordered : client.textRenderer.wrapLines(net.minecraft.text.Text.literal(shown), boxW - 88)) {
             ctx.drawTextWithShadow(client.textRenderer, ordered, x + 78, ty, 0xFFF2F2F2);
             ty += 11;
         }

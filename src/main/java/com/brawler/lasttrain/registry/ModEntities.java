@@ -13,36 +13,24 @@ import net.minecraft.util.Identifier;
 
 public class ModEntities {
     public static final EntityType<RaiderEntity> RAIDER = Registry.register(
-            Registries.ENTITY_TYPE,
-            new Identifier(LastTrainMod.MOD_ID, "raider"),
+            Registries.ENTITY_TYPE, new Identifier(LastTrainMod.MOD_ID, "raider"),
             FabricEntityTypeBuilder.create(SpawnGroup.MONSTER, RaiderEntity::new)
-                    .dimensions(EntityDimensions.fixed(0.75f, 1.98f))
-                    .build()
+                    .dimensions(EntityDimensions.fixed(0.75f, 1.98f)).build()
     );
-
     public static final EntityType<StationBossEntity> STATION_BOSS = Registry.register(
-            Registries.ENTITY_TYPE,
-            new Identifier(LastTrainMod.MOD_ID, "station_boss"),
+            Registries.ENTITY_TYPE, new Identifier(LastTrainMod.MOD_ID, "station_boss"),
             FabricEntityTypeBuilder.create(SpawnGroup.MONSTER, StationBossEntity::new)
-                    .dimensions(EntityDimensions.fixed(1.1f, 2.4f))
-                    .build()
+                    .dimensions(EntityDimensions.fixed(1.1f, 2.4f)).build()
     );
-
-    // MUCH BIGGER hitboxes for Wasteland Bikes & Cars!
     public static final EntityType<WastelandVehicleEntity> WASTELAND_VEHICLE = Registry.register(
-            Registries.ENTITY_TYPE,
-            new Identifier(LastTrainMod.MOD_ID, "wasteland_vehicle"),
+            Registries.ENTITY_TYPE, new Identifier(LastTrainMod.MOD_ID, "wasteland_vehicle"),
             FabricEntityTypeBuilder.create(SpawnGroup.MISC, WastelandVehicleEntity::new)
-                    .dimensions(EntityDimensions.fixed(2.9f, 2.2f))
-                    .build()
+                    .dimensions(EntityDimensions.fixed(2.9f, 2.2f)).build()
     );
-
     public static final EntityType<StoryNpcEntity> STORY_NPC = Registry.register(
-            Registries.ENTITY_TYPE,
-            new Identifier(LastTrainMod.MOD_ID, "story_npc"),
+            Registries.ENTITY_TYPE, new Identifier(LastTrainMod.MOD_ID, "story_npc"),
             FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, StoryNpcEntity::new)
-                    .dimensions(EntityDimensions.fixed(0.75f, 1.98f))
-                    .build()
+                    .dimensions(EntityDimensions.fixed(0.75f, 1.98f)).build()
     );
 
     public static void init() {

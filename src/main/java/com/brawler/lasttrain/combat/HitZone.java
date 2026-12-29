@@ -5,11 +5,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.Vec3d;
 
 public enum HitZone {
-    HEAD,
-    TORSO,
-    LEFT_ARM,
-    RIGHT_ARM,
-    LEGS;
+    HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEGS;
 
     public static HitZone detect(PlayerEntity attacker, Entity target) {
         Vec3d eye = attacker.getEyePos();

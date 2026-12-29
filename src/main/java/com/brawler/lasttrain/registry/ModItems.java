@@ -39,10 +39,12 @@ public class ModItems {
     public static final Item MED_BANDAGE = reg("med_bandage", new MedBandageItem(new FabricItemSettings().maxCount(16)));
     public static final Item RAIDER_TOKEN = reg("raider_token", new Item(new FabricItemSettings()));
 
-    // Enemy visual weapons (raiders hold them, NEVER drop them!)
-    public static final Item JAGGED_MACHETE = reg("jagged_machete", new Item(new FabricItemSettings().maxCount(1)));
-    public static final Item SPIKED_BAT = reg("spiked_bat", new Item(new FabricItemSettings().maxCount(1)));
+    // Player-Usable Brutal Melee Weapons (with special 3D first-person models & special finishers!)
     public static final Item SPIKED_KNUCKLES = reg("spiked_knuckles", new Item(new FabricItemSettings().maxCount(1)));
+    public static final Item SPIKED_BAT = reg("spiked_bat", new Item(new FabricItemSettings().maxCount(1)));
+    public static final Item JAGGED_MACHETE = reg("jagged_machete", new Item(new FabricItemSettings().maxCount(1)));
+
+    // Enemy-only weapons (never dropped)
     public static final Item SAWED_OFF_SHOTGUN = reg("sawed_off_shotgun", new Item(new FabricItemSettings().maxCount(1)));
     public static final Item NAGANT_REVOLVER = reg("nagant_revolver", new Item(new FabricItemSettings().maxCount(1)));
     public static final Item SCRAP_MAUL = reg("scrap_maul", new Item(new FabricItemSettings().maxCount(1)));
@@ -55,6 +57,7 @@ public class ModItems {
                     .icon(() -> new ItemStack(MASK_ROOSTER))
                     .displayName(Text.translatable("itemGroup.lasttrain.main"))
                     .entries((ctx, entries) -> {
+                        entries.add(SPIKED_KNUCKLES); entries.add(SPIKED_BAT); entries.add(JAGGED_MACHETE);
                         entries.add(MASK_ROOSTER); entries.add(MASK_WOLF); entries.add(MASK_WELDER);
                         entries.add(MASK_RESPIRATOR); entries.add(MASK_PIG); entries.add(MASK_SKELETON); entries.add(MASK_RAVEN);
                         entries.add(DIRTY_BANDAGES); entries.add(LEATHER_PADS); entries.add(CHAIN_WRAPS); entries.add(TACTICAL_WRAPS);

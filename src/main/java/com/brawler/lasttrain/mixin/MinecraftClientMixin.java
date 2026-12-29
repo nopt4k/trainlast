@@ -18,11 +18,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(MinecraftClient.class)
 public class MinecraftClientMixin {
     @Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
-    private void lasttrain$fistsOnlyAttack(CallbackInfoReturnable<Boolean> cir) {
+    private void lasttrain$meleeAttack(CallbackInfoReturnable<Boolean> cir) {
         MinecraftClient client = (MinecraftClient) (Object) this;
         if (client.player == null || client.world == null) return;
 
-        // If in Hijack Mini-Game Phase 2, every LMB click punches/smashes windshield!
         if (ClientState.hijackActive) {
             if (ClientState.hijackPhase == 2) {
                 ClientState.triggerPunch();
@@ -42,6 +41,7 @@ public class MinecraftClientMixin {
         }
 
         boolean hitNormalBlock = targetId == -1
+                && !ClientState.grappleActive
                 && client.crosshairTarget != null
                 && client.crosshairTarget.getType() == HitResult.Type.BLOCK
                 && !client.world.getBlockState(((BlockHitResult) client.crosshairTarget).getBlockPos()).isOf(ModBlocks.SUPPLY_CRATE);

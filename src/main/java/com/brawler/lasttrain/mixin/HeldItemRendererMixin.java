@@ -21,7 +21,7 @@ public class HeldItemRendererMixin {
                                        MatrixStack matrices, VertexConsumerProvider vertexConsumers,
                                        int light, CallbackInfo ci) {
         if (player.isUsingItem() && item.isFood()) return;
-        if (ClientState.maskAnimTicks > 0 || item.isEmpty() || !item.isFood()) {
+        if (ClientState.maskAnimTicks > 0 || ClientState.grappleActive || item.isEmpty() || !item.isFood()) {
             if (hand == Hand.MAIN_HAND) {
                 FirstPersonFistsRenderer.renderBothFists(player, tickDelta, matrices, vertexConsumers, light);
             }

@@ -9,6 +9,9 @@ import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 
+/**
+ * Renders Story NPCs (Old Man Machinist, Masked Trader, Witness) using clean human proportions & distinct human skins!
+ */
 public class StoryNpcRenderer extends GeoEntityRenderer<StoryNpcEntity> {
     public StoryNpcRenderer(EntityRendererFactory.Context renderManager) {
         super(renderManager, new GeoModel<>() {
@@ -19,7 +22,7 @@ public class StoryNpcRenderer extends GeoEntityRenderer<StoryNpcEntity> {
 
             @Override
             public Identifier getTextureResource(StoryNpcEntity animatable) {
-                return new Identifier(LastTrainMod.MOD_ID, "textures/entity/npc_trader.png");
+                return new Identifier(LastTrainMod.MOD_ID, "textures/entity/" + animatable.getRole().texId + ".png");
             }
 
             @Override
@@ -30,7 +33,7 @@ public class StoryNpcRenderer extends GeoEntityRenderer<StoryNpcEntity> {
             @Override
             public void setCustomAnimations(StoryNpcEntity entity, long instanceId, AnimationState<StoryNpcEntity> state) {
                 super.setCustomAnimations(entity, instanceId, state);
-                for (String b : new String[]{"chest_armor", "bone_protrude_arm", "bone_protrude_leg", "bone_protrude_ribs", "bone_protrude_jaw", "gore_neck_stump"}) {
+                for (String b : new String[]{"weapon_knife", "weapon_bat", "weapon_gun", "bone_protrude_arm", "bone_protrude_leg", "bone_protrude_ribs", "gore_neck_stump"}) {
                     CoreGeoBone g = getAnimationProcessor().getBone(b);
                     if (g != null) g.setHidden(true);
                 }

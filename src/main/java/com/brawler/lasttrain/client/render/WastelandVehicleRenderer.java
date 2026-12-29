@@ -6,9 +6,6 @@ import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.util.math.MatrixStack;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 
-/**
- * BIGGER scale for Bikes (1.58x) & Cars (1.68x) so they tower menacingly beside the train!
- */
 public class WastelandVehicleRenderer extends GeoEntityRenderer<WastelandVehicleEntity> {
     public WastelandVehicleRenderer(EntityRendererFactory.Context renderManager) {
         super(renderManager, new WastelandVehicleModel());

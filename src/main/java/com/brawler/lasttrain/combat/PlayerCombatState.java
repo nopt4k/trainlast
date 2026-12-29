@@ -25,23 +25,15 @@ public class PlayerCombatState {
         return STATES.computeIfAbsent(player.getUuid(), u -> new PlayerCombatState());
     }
 
-    public boolean isBeastMode() {
-        return adrenaline >= 80.0f;
-    }
+    public boolean isBeastMode() { return adrenaline >= 80.0f; }
 
     public void damageMask(int amount) {
         if (activeMask == MaskType.NONE) return;
         maskDurability = Math.max(0, maskDurability - amount);
         float pct = (float) maskDurability / Math.max(1, activeMask.maxDurability);
-        if (maskDurability <= 0) {
-            activeMask = MaskType.NONE;
-            maskDamageStage = 0;
-        } else if (pct < 0.3f) {
-            maskDamageStage = 3;
-        } else if (pct < 0.6f) {
-            maskDamageStage = 2;
-        } else if (pct < 0.85f) {
-            maskDamageStage = 1;
-        }
+        if (maskDurability <= 0) { activeMask = MaskType.NONE; maskDamageStage = 0; }
+        else if (pct < 0.3f) maskDamageStage = 3;
+        else if (pct < 0.6f) maskDamageStage = 2;
+        else if (pct < 0.85f) maskDamageStage = 1;
     }
 }

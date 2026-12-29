@@ -26,30 +26,17 @@ public class StationBossRenderer extends GeoEntityRenderer<StationBossEntity> {
     }
 
     private static class BossModel extends GeoModel<StationBossEntity> {
-        @Override
-        public Identifier getModelResource(StationBossEntity animatable) {
-            return new Identifier(LastTrainMod.MOD_ID, "geo/boss.geo.json");
-        }
-
-        @Override
-        public Identifier getTextureResource(StationBossEntity animatable) {
-            return new Identifier(LastTrainMod.MOD_ID, "textures/entity/boss_warden.png");
-        }
-
-        @Override
-        public Identifier getAnimationResource(StationBossEntity animatable) {
-            return new Identifier(LastTrainMod.MOD_ID, "animations/raider.animation.json");
-        }
+        @Override public Identifier getModelResource(StationBossEntity animatable) { return new Identifier(LastTrainMod.MOD_ID, "geo/raider.geo.json"); }
+        @Override public Identifier getTextureResource(StationBossEntity animatable) { return new Identifier(LastTrainMod.MOD_ID, "textures/entity/boss_warden.png"); }
+        @Override public Identifier getAnimationResource(StationBossEntity animatable) { return new Identifier(LastTrainMod.MOD_ID, "animations/raider.animation.json"); }
 
         @Override
         public void setCustomAnimations(StationBossEntity entity, long instanceId, AnimationState<StationBossEntity> state) {
             super.setCustomAnimations(entity, instanceId, state);
             boolean phase2 = entity.getPhase() >= 2;
-            CoreGeoBone armor = getAnimationProcessor().getBone("chest_armor");
-            CoreGeoBone helmet = getAnimationProcessor().getBone("helmet");
-            if (armor != null) armor.setHidden(phase2);
-            if (helmet != null) helmet.setHidden(phase2);
-            for (String b : new String[]{"bone_protrude_arm", "bone_protrude_leg", "bone_protrude_ribs", "bone_protrude_jaw", "gore_neck_stump"}) {
+            CoreGeoBone wBat = getAnimationProcessor().getBone("weapon_bat");
+            if (wBat != null) wBat.setHidden(phase2);
+            for (String b : new String[]{"weapon_knife", "weapon_gun", "bone_protrude_arm", "bone_protrude_leg", "bone_protrude_ribs", "gore_neck_stump"}) {
                 CoreGeoBone g = getAnimationProcessor().getBone(b);
                 if (g != null) g.setHidden(true);
             }

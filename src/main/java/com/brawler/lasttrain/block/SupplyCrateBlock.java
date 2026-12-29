@@ -22,12 +22,14 @@ public class SupplyCrateBlock extends Block {
 
     public static void spawnCrateLoot(World world, BlockPos pos) {
         world.playSound(null, pos, SoundEvents.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, SoundCategory.BLOCKS, 0.9f, 1.1f);
-        int roll = world.random.nextInt(4);
+        int roll = world.random.nextInt(6);
         ItemStack loot = switch (roll) {
             case 0 -> new ItemStack(ModItems.CANNED_STEW, 2);
             case 1 -> new ItemStack(ModItems.MED_BANDAGE, 1);
             case 2 -> new ItemStack(ModItems.ENERGY_DRINK, 1);
-            default -> new ItemStack(ModItems.CHARRED_SKEWER, 2);
+            case 3 -> new ItemStack(ModItems.SPIKED_KNUCKLES, 1);
+            case 4 -> new ItemStack(ModItems.SPIKED_BAT, 1);
+            default -> new ItemStack(ModItems.JAGGED_MACHETE, 1);
         };
         world.spawnEntity(new ItemEntity(world, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, loot));
     }

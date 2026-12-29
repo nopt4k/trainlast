@@ -16,20 +16,14 @@ import net.minecraft.util.math.Vec3d;
 
 import java.util.*;
 
-/**
- * Interactive 2-Phase Hijack QTE Mini-Game when leaping onto a speeding bike or car:
- * - Phase 1 (Balance): Tap [A] / [D] to keep the swerving needle inside the center green zone until 100%!
- * - Phase 2 (Smash & Kill): Rapidly tap [LMB] to shatter the windshield (cars) or pummel the driver (bikes),
- *   kill the driver, crash the vehicle in flames, and unlock [V] bounce back onto the train!
- */
 public class VehicleHijackHandler {
     private static class HijackSession {
         final WastelandVehicleEntity vehicle;
-        int phase = 1; // 1 = Balance (A/D), 2 = Smash & Kill (LMB)
-        float balancePos = 0.0f; // -1.0 .. +1.0 (safe zone is -0.45 .. +0.45)
+        int phase = 1;
+        float balancePos = 0.0f;
         float balanceVel = 0.0f;
         float driftDir = 1.0f;
-        float progress = 0.0f; // 0.0 .. 1.0
+        float progress = 0.0f;
         int outOfBoundsTicks = 0;
         int smashHits = 0;
         final int smashNeeded;
@@ -44,9 +38,7 @@ public class VehicleHijackHandler {
 
     private static final Map<UUID, HijackSession> SESSIONS = new HashMap<>();
 
-    public static boolean isInMiniGame(ServerPlayerEntity player) {
-        return SESSIONS.containsKey(player.getUuid());
-    }
+    public static boolean isInMiniGame(ServerPlayerEntity player) { return SESSIONS.containsKey(player.getUuid()); }
 
     public static void tryLeapOrBounce(ServerPlayerEntity player) {
         if (isInMiniGame(player)) return;
@@ -63,16 +55,12 @@ public class VehicleHijackHandler {
         }
 
         WastelandVehicleEntity vehicle = player.getWorld().getEntitiesByClass(
-                        WastelandVehicleEntity.class,
-                        player.getBoundingBox().expand(10.5),
+                        WastelandVehicleEntity.class, player.getBoundingBox().expand(10.5),
                         v -> v.isAlive() && !v.isCrashing() && !v.isBeingHijacked())
-                .stream()
-                .min(Comparator.comparingDouble(v -> v.distanceTo(player)))
-                .orElse(null);
+                .stream().min(Comparator.comparingDouble(v -> v.distanceTo(player))).orElse(null);
 
         if (vehicle == null) return;
 
-        // Start 2-Phase Hijack QTE right on top of the vehicle!
         vehicle.setBeingHijacked(true);
         HijackSession session = new HijackSession(vehicle);
         SESSIONS.put(player.getUuid(), session);
@@ -88,30 +76,22 @@ public class VehicleHijackHandler {
         ServerWorld sw = (ServerWorld) player.getWorld();
 
         if (s.phase == 1) {
-            // Balance taps: 0 = A (push left), 1 = D (push right)
-            if (action == 0) {
-                s.balancePos = MathHelper.clamp(s.balancePos - 0.16f, -1.0f, 1.0f);
-                s.balanceVel -= 0.025f;
-            } else if (action == 1) {
-                s.balancePos = MathHelper.clamp(s.balancePos + 0.16f, -1.0f, 1.0f);
-                s.balanceVel += 0.025f;
-            }
+            if (action == 0) { s.balancePos = MathHelper.clamp(s.balancePos - 0.16f, -1.0f, 1.0f); s.balanceVel -= 0.025f; }
+            else if (action == 1) { s.balancePos = MathHelper.clamp(s.balancePos + 0.16f, -1.0f, 1.0f); s.balanceVel += 0.025f; }
             syncSession(player, s);
         } else if (s.phase == 2 && action == 2) {
-            // Phase 2: Rapidly tap LMB to shatter windshield & kill driver!
             s.smashHits++;
             boolean isBike = s.vehicle.getVehicleType().isBike;
             Vec3d fxPos = s.vehicle.getPos().add(0, isBike ? 1.7 : 2.1, isBike ? 0.0 : 0.7);
 
             if (!isBike && s.smashHits <= 3) {
-                // Shattering the car windshield!
                 sw.playSound(null, s.vehicle.getBlockPos(), SoundEvents.BLOCK_GLASS_BREAK, SoundCategory.BLOCKS, 1.3f, 0.9f + s.smashHits * 0.1f);
                 sw.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK, Blocks.GLASS.getDefaultState()),
                         fxPos.x, fxPos.y, fxPos.z, 22, 0.45, 0.25, 0.45, 0.16);
                 player.sendMessage(Text.literal("§b[СТЕКЛО ТРЕСКАЕТСЯ] §fДобивай водителя §c[ЛКМ]§f! (" + s.smashHits + "/" + s.smashNeeded + ")"), true);
             } else {
-                // Brutal punches directly into the driver's face!
-                CombatSystem.spawnBloodSpray(sw, fxPos, player.getRotationVec(1.0f), 22);
+                CombatSystem.spawnArterialFountain(sw, fxPos, player.getRotationVec(1.0f), 22);
+                VoiceSoundEffects.playPainScream(sw, s.vehicle, true, false);
                 sw.playSound(null, s.vehicle.getBlockPos(), SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 1.2f, 0.75f);
                 player.sendMessage(Text.literal("§c[УДАР ВОДИТЕЛЮ] §fТапай §c[ЛКМ]§f! (" + s.smashHits + "/" + s.smashNeeded + ")"), true);
             }
@@ -119,9 +99,9 @@ public class VehicleHijackHandler {
             ModPackets.sendCameraImpulse(player, 0.85f, -5.0f, (s.smashHits % 2 == 0) ? 4.5f : -4.5f, 1, 0.3f);
 
             if (s.smashHits >= s.smashNeeded) {
-                // VICTORY: Kill driver, crash vehicle in flames, allow instant jump back to train!
                 CombatSystem.playBoneCrunch(sw, s.vehicle);
-                CombatSystem.spawnBloodSpray(sw, fxPos, player.getRotationVec(1.0f), 40);
+                VoiceSoundEffects.playDeathScream(sw, s.vehicle);
+                CombatSystem.spawnArterialFountain(sw, fxPos, player.getRotationVec(1.0f), 42);
                 s.vehicle.triggerHijackCrash(player);
                 SESSIONS.remove(player.getUuid());
                 ModPackets.sendHijackQte(player, false, 0, 0, 0, 0, 1, isBike);
@@ -130,7 +110,7 @@ public class VehicleHijackHandler {
                 st.adrenaline = Math.min(100.0f, st.adrenaline + 40.0f);
                 st.knuckleBlood = 1.0f;
                 st.totalKills++;
-                st.bounceBackTicks = 60; // 3 full seconds to press [V] back onto train!
+                st.bounceBackTicks = 60;
                 player.sendMessage(Text.literal(isBike
                         ? "§6§l[БАЙКЕР УНИЧТОЖЕН!] §eЖми [V] чтобы отпрыгнуть обратно на поезд!"
                         : "§6§l[СТЕКЛО ПРОБИТО — ВОДИТЕЛЬ МЁРТВ!] §eЖми [V] обратно на поезд!"), true);
@@ -158,33 +138,27 @@ public class VehicleHijackHandler {
 
             s.ticks++;
             boolean isBike = s.vehicle.getVehicleType().isBike;
-            double mountY = isBike ? 1.85 : 2.35;
-            player.refreshPositionAndAngles(s.vehicle.getX(), s.vehicle.getY() + mountY, s.vehicle.getZ(), player.getYaw(), player.getPitch());
+            player.refreshPositionAndAngles(s.vehicle.getX(), s.vehicle.getY() + (isBike ? 1.85 : 2.35), s.vehicle.getZ(), player.getYaw(), player.getPitch());
             player.setVelocity(Vec3d.ZERO);
             player.fallDistance = 0.0f;
 
             if (s.phase == 1) {
-                // Vehicle swerves left/right — player must tap A/D to stay balanced!
-                if (s.ticks % 22 == 0) {
-                    s.driftDir = s.vehicle.getRandom().nextBoolean() ? 1.0f : -1.0f;
-                }
+                if (s.ticks % 22 == 0) s.driftDir = s.vehicle.getRandom().nextBoolean() ? 1.0f : -1.0f;
                 s.balanceVel = MathHelper.clamp(s.balanceVel * 0.85f + s.driftDir * 0.011f, -0.055f, 0.055f);
                 s.balancePos = MathHelper.clamp(s.balancePos + s.balanceVel, -1.0f, 1.0f);
 
                 if (Math.abs(s.balancePos) <= 0.48f) {
-                    s.progress = Math.min(1.0f, s.progress + 0.022f); // ~2.3 seconds in green zone!
+                    s.progress = Math.min(1.0f, s.progress + 0.022f);
                     s.outOfBoundsTicks = Math.max(0, s.outOfBoundsTicks - 1);
                 } else {
                     s.outOfBoundsTicks++;
                     if (s.outOfBoundsTicks > 36) {
-                        // Thrown off! Give bounce back window so it's exciting, not instant unfair death
                         s.vehicle.setBeingHijacked(false);
-                        PlayerCombatState st = PlayerCombatState.get(player);
-                        st.bounceBackTicks = 45;
+                        PlayerCombatState.get(player).bounceBackTicks = 45;
                         player.damage(player.getDamageSources().flyIntoWall(), 3.0f);
                         player.setVelocity((0.0 - player.getX() > 0 ? 0.7 : -0.7), 0.75, 0.0);
                         player.velocityModified = true;
-                        player.sendMessage(Text.literal("§c[ПОТЕРЯЛ РАВНОВЕСИЕ!] §fТебя скинуло с крыши — жми [V] чтобы запрыгнуть на поезд!"), true);
+                        player.sendMessage(Text.literal("§c[ПОТЕРЯЛ РАВНОВЕСИЕ!] §fЖми [V] чтобы запрыгнуть обратно на поезд!"), true);
                         ModPackets.sendHijackQte(player, false, 0, 0, 0, 0, 1, isBike);
                         it.remove();
                         continue;
@@ -199,10 +173,7 @@ public class VehicleHijackHandler {
                             : "§a§l[УДЕРЖАЛСЯ!] §cБЫСТРО ТАПАЙ [ЛКМ] ЧТОБЫ ПРОБИТЬ СТЕКЛО И УБИТЬ ВОДИТЕЛЯ!"), true);
                 }
             }
-
-            if (s.ticks % 2 == 0) {
-                syncSession(player, s);
-            }
+            if (s.ticks % 2 == 0) syncSession(player, s);
         }
     }
 
@@ -218,13 +189,10 @@ public class VehicleHijackHandler {
 
         if (!isInMiniGame(player) && !player.isOnGround() && player.getVelocity().y < 0.05) {
             WastelandVehicleEntity near = player.getWorld().getEntitiesByClass(
-                            WastelandVehicleEntity.class,
-                            player.getBoundingBox().expand(2.6),
+                            WastelandVehicleEntity.class, player.getBoundingBox().expand(2.6),
                             v -> v.isAlive() && !v.isCrashing() && !v.isBeingHijacked())
                     .stream().findFirst().orElse(null);
-            if (near != null) {
-                tryLeapOrBounce(player);
-            }
+            if (near != null) tryLeapOrBounce(player);
         }
     }
 }

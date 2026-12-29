@@ -5,12 +5,6 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 
-/**
- * v3 CameraEffects:
- * - ZERO FOV or tilt distortion when jumping or falling!
- * - Smoothly ZOOMS OUT camera FOV (+19 deg) during 3D Mask inspect & equip so the hands never block the screen!
- * - Adds subtle balance-lean tilt during Phase 1 of the Vehicle Hijack QTE!
- */
 public class CameraEffects {
     private static float shakeIntensity = 0.0f;
     private static float pitchKick = 0.0f;
@@ -42,7 +36,6 @@ public class CameraEffects {
         float targetBeastFov = ClientState.isBeastMode() ? 4.0f : 0.0f;
         smoothBeastFov = MathHelper.lerp(0.10f, smoothBeastFov, targetBeastFov);
 
-        // Smooth camera ZOOM OUT (+19 deg FOV) while inspecting/putting on 3D Mask!
         float targetMaskFov = (ClientState.maskAnimTicks > 4) ? 19.0f : 0.0f;
         smoothMaskFov = MathHelper.lerp(0.16f, smoothMaskFov, targetMaskFov);
     }
@@ -60,7 +53,6 @@ public class CameraEffects {
         float trainShakeY = 0.0f;
 
         if (ClientState.hijackActive && ClientState.hijackPhase == 1) {
-            // Visual lean feedback while balancing on top of a speeding bike/car!
             targetRoll = ClientState.hijackBalancePos * 10.0f;
         } else if (grounded) {
             float strafeTilt = -client.player.sidewaysSpeed * 2.2f;
@@ -83,7 +75,6 @@ public class CameraEffects {
     }
 
     public static double modifyFov(double baseFov) {
-        // ZERO jump/fall FOV wobble; smooth zoom-out during 3D Mask inspect/equip!
         return baseFov + smoothBeastFov + smoothMaskFov;
     }
 }

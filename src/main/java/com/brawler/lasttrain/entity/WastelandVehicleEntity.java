@@ -42,21 +42,10 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
         public final double maxHp;
 
         VehicleType(String id, String ruName, boolean isBike, double maxHp) {
-            this.id = id;
-            this.ruName = ruName;
-            this.isBike = isBike;
-            this.maxHp = maxHp;
+            this.id = id; this.ruName = ruName; this.isBike = isBike; this.maxHp = maxHp;
         }
-
-        public static VehicleType fromOrdinal(int ord) {
-            VehicleType[] v = values();
-            return (ord >= 0 && ord < v.length) ? v[ord] : DIRT_BIKE;
-        }
-
-        public static VehicleType byId(String id) {
-            for (VehicleType t : values()) if (t.id.equalsIgnoreCase(id)) return t;
-            return DIRT_BIKE;
-        }
+        public static VehicleType fromOrdinal(int ord) { VehicleType[] v = values(); return (ord >= 0 && ord < v.length) ? v[ord] : DIRT_BIKE; }
+        public static VehicleType byId(String id) { for (VehicleType t : values()) if (t.id.equalsIgnoreCase(id)) return t; return DIRT_BIKE; }
     }
 
     private static final TrackedData<Integer> VEHICLE_TYPE = DataTracker.registerData(WastelandVehicleEntity.class, TrackedDataHandlerRegistry.INTEGER);
@@ -124,7 +113,6 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
         super.tick();
         if (!this.getWorld().isClient) {
             this.dataTracker.set(WHEEL_SPIN, (getWheelSpin() + 36.0f) % 360.0f);
-
             if (isCrashing()) {
                 crashTicks--;
                 if (this.getWorld() instanceof ServerWorld sw) {
@@ -133,9 +121,7 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
                 }
                 if (crashTicks <= 0) {
                     this.playSound(SoundEvents.ENTITY_GENERIC_EXPLODE, 1.3f, 0.85f);
-                    if (this.getWorld() instanceof ServerWorld sw) {
-                        sw.spawnParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1.0, getZ(), 1, 0, 0, 0, 0);
-                    }
+                    if (this.getWorld() instanceof ServerWorld sw) sw.spawnParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 1.0, getZ(), 1, 0, 0, 0, 0);
                     this.discard();
                 }
                 return;
@@ -143,18 +129,13 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
 
             PlayerEntity nearest = this.getWorld().getClosestPlayer(this, 68.0);
             if (nearest != null) {
-                // Clamp Z strictly alongside the train (-46..+44) so vehicles NEVER drift onto the rails in front/back!
                 double minZ = TrainWorldManager.TRAIN_ORIGIN.getZ() - 46.0;
                 double maxZ = TrainWorldManager.TRAIN_ORIGIN.getZ() + 44.0;
                 double desiredZ = MathHelper.clamp(nearest.getZ() + targetZOffset, minZ, maxZ);
-                double dz = desiredZ - this.getZ();
-                double vz = Math.max(-0.28, Math.min(0.28, dz * 0.09));
+                double vz = Math.max(-0.28, Math.min(0.28, (desiredZ - this.getZ()) * 0.09));
 
                 double laneX = (this.getX() >= 0) ? 9.5 : -9.5;
-                // Swerve slightly when being hijacked!
-                if (isBeingHijacked()) {
-                    laneX += Math.sin(this.age * 0.45) * 1.15;
-                }
+                if (isBeingHijacked()) laneX += Math.sin(this.age * 0.45) * 1.15;
                 double vx = Math.max(-0.22, Math.min(0.22, (laneX - this.getX()) * 0.14));
                 this.setVelocity(vx, this.getVelocity().y, vz);
                 this.setYaw(0.0f);
@@ -164,7 +145,6 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
                     sw.spawnParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY() + 0.7, getZ() - 2.0, 1, 0.1, 0.1, 0.12, 0.01);
                 }
 
-                // Launch raiders strictly onto the train deck (not onto the empty tracks!)
                 if (!isBeingHijacked() && --boardCooldown <= 0 && this.distanceTo(nearest) < 26.0) {
                     boardCooldown = 145 + this.random.nextInt(80);
                     launchRaiderOntoTrain(nearest);
@@ -178,12 +158,11 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
         RaiderEntity raider = ModEntities.RAIDER.create(sw);
         if (raider == null) return;
 
-        // Place right onto the train deck/roof near player's Z (strictly within train bounds!)
         double minZ = TrainWorldManager.TRAIN_ORIGIN.getZ() - 48.0;
         double maxZ = TrainWorldManager.TRAIN_ORIGIN.getZ() + 38.0;
         double landZ = MathHelper.clamp(target.getZ() + (this.random.nextDouble() - 0.5) * 8.0, minZ, maxZ);
         boolean isFlatbed = landZ <= TrainWorldManager.TRAIN_ORIGIN.getZ() - 36.0;
-        double landY = TrainWorldManager.TRAIN_ORIGIN.getY() + (isFlatbed ? 2.4 : 7.3); // Open flatbed OR car roof!
+        double landY = TrainWorldManager.TRAIN_ORIGIN.getY() + (isFlatbed ? 2.4 : 7.3);
 
         raider.refreshPositionAndAngles(this.getX(), this.getY() + 2.2, this.getZ(), 0, 0);
         RaiderClass[] pool = getVehicleType().isBike
@@ -191,7 +170,6 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
                 : new RaiderClass[]{RaiderClass.BRUTE, RaiderClass.HEAVY_TROOPER, RaiderClass.GUNNER_NAGANT, RaiderClass.PYRO_MANIAC};
         raider.configureClass(pool[this.random.nextInt(pool.length)]);
 
-        // Crisp arc straight onto the deck/roof so they never fall short onto the rails
         Vec3d aim = new Vec3d(TrainWorldManager.TRAIN_ORIGIN.getX(), landY, landZ);
         Vec3d delta = aim.subtract(this.getPos());
         raider.setVelocity(delta.x * 0.13, 0.85, delta.z * 0.08);
@@ -199,17 +177,8 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
         this.playSound(SoundEvents.ENTITY_GOAT_LONG_JUMP, 1.0f, 0.8f);
     }
 
-    @Override
-    public void writeCustomDataToNbt(NbtCompound nbt) {
-        super.writeCustomDataToNbt(nbt);
-        nbt.putInt("VehicleType", this.dataTracker.get(VEHICLE_TYPE));
-    }
-
-    @Override
-    public void readCustomDataFromNbt(NbtCompound nbt) {
-        super.readCustomDataFromNbt(nbt);
-        this.dataTracker.set(VEHICLE_TYPE, nbt.getInt("VehicleType"));
-    }
+    @Override public void writeCustomDataToNbt(NbtCompound nbt) { super.writeCustomDataToNbt(nbt); nbt.putInt("VehicleType", this.dataTracker.get(VEHICLE_TYPE)); }
+    @Override public void readCustomDataFromNbt(NbtCompound nbt) { super.readCustomDataFromNbt(nbt); this.dataTracker.set(VEHICLE_TYPE, nbt.getInt("VehicleType")); }
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
@@ -219,8 +188,5 @@ public class WastelandVehicleEntity extends PathAwareEntity implements GeoEntity
         }));
     }
 
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
-    }
+    @Override public AnimatableInstanceCache getAnimatableInstanceCache() { return cache; }
 }

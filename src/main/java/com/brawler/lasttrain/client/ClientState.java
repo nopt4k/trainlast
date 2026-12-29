@@ -2,6 +2,7 @@ package com.brawler.lasttrain.client;
 
 import com.brawler.lasttrain.combat.FistWrapType;
 import com.brawler.lasttrain.combat.MaskType;
+import com.brawler.lasttrain.combat.MeleeWeaponStyle;
 
 public class ClientState {
     public static MaskType activeMask = MaskType.NONE;
@@ -14,24 +15,33 @@ public class ClientState {
     public static int punchDuration = 11;
     public static int comboIndex = 0;
 
-    // 3D Mask inspect & pull-on animation (54 ticks so inspection is clear & cinematic)
     public static int maskAnimTicks = 0;
     public static final int MASK_ANIM_MAX = 54;
 
-    // Campaign HUD sync
+    // Campaign & Dynamic Biome HUD sync
     public static String chapterTitle = "";
     public static String statusLine = "";
     public static float trainSpeed = 0.0f;
     public static float chapterProgress = 0.0f;
     public static String activeEvent = "";
     public static boolean atStation = false;
-    public static int actNumber = 1;
+    public static int biomeOrdinal = 0;
+    public static String biomeName = "Выжженная пустошь";
+
+    // Neck Chokehold Grapple state
+    public static boolean grappleActive = false;
+    public static float chokeProgress = 0.0f;
+    public static String grappleTargetName = "";
+
+    // Finisher First-Person Animation state
+    public static boolean finisherActive = false;
+    public static MeleeWeaponStyle finisherStyle = MeleeWeaponStyle.FISTS;
 
     // 2-Phase Hijack QTE Mini-Game state
     public static boolean hijackActive = false;
-    public static int hijackPhase = 0; // 1 = Balance (A/D), 2 = Smash (LMB)
-    public static float hijackBalancePos = 0.0f; // -1..1
-    public static float hijackProgress = 0.0f;   // 0..1
+    public static int hijackPhase = 0;
+    public static float hijackBalancePos = 0.0f;
+    public static float hijackProgress = 0.0f;
     public static int hijackSmashHits = 0;
     public static int hijackSmashNeeded = 6;
     public static boolean hijackIsBike = false;
@@ -53,7 +63,5 @@ public class ClientState {
         if (maskAnimTicks > 0) maskAnimTicks--;
     }
 
-    public static boolean isBeastMode() {
-        return adrenaline >= 80.0f;
-    }
+    public static boolean isBeastMode() { return adrenaline >= 80.0f; }
 }
